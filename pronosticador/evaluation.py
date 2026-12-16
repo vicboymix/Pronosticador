@@ -188,10 +188,10 @@ def _fit(hist, ref, params, goals_only):
 
 def tune(hists: dict[str, pd.DataFrame], seasons: list[int]) -> dict:
     """Búsqueda en rejilla de decaimiento temporal y peso de tiros a puerta (log-loss 1X2)."""
-    grid = [(xi, w) for xi in (0.0010, 0.0019, 0.0030) for w in (1.0, 0.7, 0.5)]
+    grid = [(xi, w, rg) for xi in (0.0019, 0.0030, 0.0045) for w in (1.0, 0.7, 0.5) for rg in (0.5, 1.0, 2.0)]
     best, best_ll, results = None, 1e9, []
-    for xi, w in grid:
-        params = {**DEFAULT_PARAMS, "xi": xi, "w_goals": w}
+    for xi, w, rg in grid:
+        params = {**DEFAULT_PARAMS, "xi": xi, "w_goals": w, "ridge": rg}
         lls = []
         for lg, h in hists.items():
             for r, pay in walk_forward(h, seasons, params, step_days=14, goals_only=True):
@@ -199,7 +199,7 @@ def tune(hists: dict[str, pd.DataFrame], seasons: list[int]) -> dict:
                 g = pay["goals"]
                 lls.append(-math.log(max([g["p_home"], g["p_draw"], g["p_away"]][o], 1e-9)))
         ll = float(np.mean(lls)) if lls else 9
-        results.append({"xi": xi, "w_goals": w, "logloss": ll, "n": len(lls)})
+        results.append({"xi": xi, "w_goals": w, "ridge": rg, "logloss": ll, "n": len(lls)})
         log.info("tune xi=%s w=%s -> %.4f (%d)", xi, w, ll, len(lls))
         if ll < best_ll:
             best, best_ll = params, ll
