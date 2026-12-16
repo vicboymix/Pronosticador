@@ -46,7 +46,9 @@ def _fetch_season(slug: str, season: int) -> list | None:
         r.raise_for_status()
         ev = parse_html(r.text)
         if ev is None:
-            log.warning("Understat %s %s: página sin datos reconocibles (%d bytes)", slug, season, len(r.text))
+            log.warning("Understat %s %s: página sin datos reconocibles (%d bytes). Pistas: %s", slug, season,
+                        len(r.text), re.findall(r"(src=\"[^\"]+\"|JSON\.parse|getLeague\w*|var \w+Data|captcha|cloudflare|"
+                                                r"<title>[^<]*|/main/\w+|fetch\([^)]{0,80})", r.text)[:25])
         return ev
     except Exception as e:  # noqa: BLE001
         log.warning("Understat no disponible para %s %s: %s", slug, season, e)
