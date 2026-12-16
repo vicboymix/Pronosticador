@@ -47,9 +47,7 @@ def _fetch_season(slug: str, season: int) -> list | None:
             data = j.json()
             if isinstance(data.get("dates"), list):
                 return data["dates"]
-        log.warning("Understat %s %s sin datos: HTTP %s, %d bytes. Pistas: %s", slug, season, j.status_code,
-                    len(txt), re.findall(r"(<script[^>]*>|getLeague\w*|/\w+/get\w+|\$\.(?:ajax|get|post)\([^)]{0,80}|"
-                                         r"fetch\([^)]{0,80})", r.text)[:30])
+        log.warning("Understat %s %s sin datos (HTTP %s, %d bytes)", slug, season, j.status_code, len(txt))
     except Exception as e:  # noqa: BLE001
         log.warning("Understat no disponible para %s %s: %s", slug, season, e)
     return None
@@ -75,7 +73,13 @@ def load(league: str, seasons: list[int], current: int) -> list:
         if p.exists() and (fresh or os.environ.get("PRONOSTICADOR_OFFLINE")):
             data = json.loads(p.read_text())
         elif not os.environ.get("PRONOSTICADOR_OFFLINE"):
+            fail = p.with_suffix(".fail")
+            if fail.exists() and time.time() - fail.stat().st_mtime < 24 * 3600:
+                continue   # falló hace poco: no insistir (se reintenta una vez al día)
             data = _fetch_season(slug, s)
+            if not data:
+                fail.parent.mkdir(parents=True, exist_ok=True)
+                fail.touch()
             if data:
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text(json.dumps(data))
