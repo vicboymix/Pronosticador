@@ -8,9 +8,10 @@
  "params": {
   "xi": 0.0045,
   "w_goals": 0.5,
-  "ridge": 0.5
+  "ridge": 0.5,
+  "use_xg": true
  },
- "generated_at": "2026-12-16T19:45:02Z",
+ "generated_at": "2026-12-16T21:03:30Z",
  "leagues": {
   "SP1": {
    "overall": {
