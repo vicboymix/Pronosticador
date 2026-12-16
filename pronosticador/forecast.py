@@ -23,7 +23,7 @@ EXTRA = {
     "sot": ("hst", "ast", (6.5, 7.5, 8.5, 9.5, 10.5)),
     "saves": ("hsv", "asv", (3.5, 4.5, 5.5, 6.5, 7.5)),   # paradas que cada equipo provoca al portero rival
 }
-DEFAULT_PARAMS = {"xi": 0.0019, "w_goals": 0.7, "ridge": 2.0}
+DEFAULT_PARAMS = {"xi": 0.0019, "w_goals": 0.7, "ridge": 2.0, "use_xg": True}
 
 
 def load_params() -> dict:
@@ -53,7 +53,8 @@ class LeagueModels:
     def __init__(self, hist: pd.DataFrame, ref: dt.date, params: dict | None = None):
         params = params or load_params()
         self.ref = ref
-        self.goals = GoalsModel(xi=params["xi"], w_goals=params["w_goals"], ridge=params["ridge"])
+        self.goals = GoalsModel(xi=params["xi"], w_goals=params["w_goals"], ridge=params["ridge"],
+                                use_xg=params.get("use_xg", True))
         self.goals.fit(hist, ref, config.season_start_year)
         self.corners = None
         self.cards = None

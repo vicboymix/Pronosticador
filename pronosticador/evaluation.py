@@ -146,7 +146,7 @@ def calibration_table(probs, ys, bins=10) -> list[dict]:
 
 def result_dict(row) -> dict:
     keys = ["hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst", "ast", "hthg", "htag",
-            "c_h", "c_d", "c_a", "c_o25", "c_u25"]
+            "hxg", "axg", "c_h", "c_d", "c_a", "c_o25", "c_u25"]
     out = {}
     for k in keys:
         v = row.get(k) if isinstance(row, dict) else getattr(row, k, None)
@@ -155,7 +155,7 @@ def result_dict(row) -> dict:
         if v is not None and k in ("hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst", "ast",
                                    "hthg", "htag"):
             v = int(v)
-        out[k] = v if v is None else (float(v) if k.startswith("c_") else v)
+        out[k] = v if v is None else (float(v) if k.startswith("c_") or k.endswith("xg") else v)
     return out
 
 
@@ -196,7 +196,8 @@ def walk_forward(hist: pd.DataFrame, seasons: list[int], params: dict | None = N
 class _GoalsOnly:
     def __init__(self, hist, ref, params):
         from .models import GoalsModel
-        self.goals = GoalsModel(xi=params["xi"], w_goals=params["w_goals"], ridge=params["ridge"])
+        self.goals = GoalsModel(xi=params["xi"], w_goals=params["w_goals"], ridge=params["ridge"],
+                                use_xg=params.get("use_xg", True))
         self.goals.fit(hist, ref, config.season_start_year)
 
 
@@ -206,10 +207,11 @@ def _fit(hist, ref, params, goals_only):
 
 def tune(hists: dict[str, pd.DataFrame], seasons: list[int]) -> dict:
     """Búsqueda en rejilla de decaimiento temporal y peso de tiros a puerta (log-loss 1X2)."""
-    grid = [(xi, w, rg) for xi in (0.0019, 0.0030, 0.0045) for w in (1.0, 0.7, 0.5) for rg in (0.5, 1.0, 2.0)]
+    grid = [(xi, w, rg, ux) for xi in (0.0019, 0.0030, 0.0045) for w in (1.0, 0.7, 0.5, 0.3)
+            for rg in (0.5, 1.0, 2.0) for ux in (True, False) if not (w == 1.0 and not ux)]
     best, best_ll, results = None, 1e9, []
-    for xi, w, rg in grid:
-        params = {**DEFAULT_PARAMS, "xi": xi, "w_goals": w, "ridge": rg}
+    for xi, w, rg, ux in grid:
+        params = {**DEFAULT_PARAMS, "xi": xi, "w_goals": w, "ridge": rg, "use_xg": ux}
         lls = []
         for lg, h in hists.items():
             for r, pay in walk_forward(h, seasons, params, step_days=14, goals_only=True):
@@ -217,7 +219,7 @@ def tune(hists: dict[str, pd.DataFrame], seasons: list[int]) -> dict:
                 g = pay["goals"]
                 lls.append(-math.log(max([g["p_home"], g["p_draw"], g["p_away"]][o], 1e-9)))
         ll = float(np.mean(lls)) if lls else 9
-        results.append({"xi": xi, "w_goals": w, "ridge": rg, "logloss": ll, "n": len(lls)})
+        results.append({"xi": xi, "w_goals": w, "ridge": rg, "use_xg": ux, "logloss": ll, "n": len(lls)})
         log.info("tune xi=%s w=%s -> %.4f (%d)", xi, w, ll, len(lls))
         if ll < best_ll:
             best, best_ll = params, ll

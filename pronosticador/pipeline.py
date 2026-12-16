@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from . import config, db, fdcouk, fdorg, fpl, names
+from . import config, db, fdcouk, fdorg, fpl, names, understat
 from .evaluation import (calibration_table, fit_calibration, match_metrics, result_dict, summarize,
                          tune, walk_forward)
 from .forecast import LeagueModels, fingerprint, load_params, prepare
@@ -40,7 +40,7 @@ def history(league: str, download: bool = True) -> pd.DataFrame:
         h = fdcouk.load_history(league, download=download)
         if h.empty:
             raise RuntimeError(f"Sin histórico para {league}")
-        _HIST[league] = h
+        _HIST[league] = understat.attach(h, league)
     h = prepare(_HIST[league])
     h["ref_key"] = [names.referee_key(r, league) for r in h["referee"]]
     with db.connect() as con:
@@ -186,7 +186,7 @@ def _update_outcomes(con, league, h, now) -> int:
         else:
             continue
         cols = ["hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst", "ast", "hthg", "htag",
-                "c_h", "c_d", "c_a", "c_o25", "c_u25"]
+                "hxg", "axg", "c_h", "c_d", "c_a", "c_o25", "c_u25"]
         old = con.execute("SELECT * FROM outcomes WHERE match_key=?", (m["match_key"],)).fetchone()
         if old is not None and old["source"] == src and all(old[c] == res.get(c) for c in cols):
             continue
@@ -386,7 +386,7 @@ def build_site(status: dict | None = None) -> None:
                              "frozen_at": p["created_at"], "prediction": _round_tree(pay)})
         hist_rows = con.execute(
             "SELECT e.*, m.league, m.kickoff_utc, m.home, m.away, m.referee, p.payload, p.created_at AS pred_at, "
-            "o.hg, o.ag, o.hc, o.ac, o.hk, o.ak, o.hr, o.ar, o.hs, o.as_, o.hst, o.ast, o.hthg, o.htag "
+            "o.hg, o.ag, o.hc, o.ac, o.hk, o.ak, o.hr, o.ar, o.hs, o.as_, o.hst, o.ast, o.hthg, o.htag, o.hxg, o.axg "
             "FROM evaluations e "
             "JOIN matches m USING(match_key) JOIN predictions p ON p.id=e.prediction_id "
             "JOIN outcomes o USING(match_key) ORDER BY m.kickoff_utc DESC").fetchall()
@@ -400,7 +400,7 @@ def build_site(status: dict | None = None) -> None:
                     "key": r["match_key"], "league": r["league"], "kickoff": r["kickoff_utc"],
                     "home": r["home"], "away": r["away"], "referee": r["referee"], "predicted_at": r["pred_at"],
                     "result": {k: r[k] for k in ("hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst",
-                                                  "ast", "hthg", "htag")},
+                                                  "ast", "hthg", "htag", "hxg", "axg")},
                     "prediction": _round_tree(_slim(pay) | {"top_score": pay["goals"]["top_scores"][0]["score"],
                                                              "confidence": pay.get("confidence", {}).get("level")}),
                     "metrics": _round_tree(met)})

@@ -43,6 +43,9 @@ ALIASES = {
     "tenerife": "Tenerife", "burgos": "Burgos", "castellon": "Castellon", "mirandes": "Mirandes",
     "albacete": "Albacete", "eldense": "Eldense", "andorra": "Andorra",
     # Premier
+    "athletic club": "Ath Bilbao", "atletico madrid": "Ath Madrid", "celta vigo": "Celta",
+    "sd huesca": "Huesca", "deportivo alaves": "Alaves", "real valladolid": "Valladolid",
+    "west bromwich albion": "West Brom", "brighton hove": "Brighton", "manchester utd": "Man United",
     "arsenal": "Arsenal", "aston villa": "Aston Villa", "bournemouth": "Bournemouth",
     "brentford": "Brentford", "brighton": "Brighton", "burnley": "Burnley", "chelsea": "Chelsea",
     "crystal palace": "Crystal Palace", "everton": "Everton", "fulham": "Fulham",

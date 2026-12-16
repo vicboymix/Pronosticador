@@ -58,3 +58,11 @@ def test_attack_factor():
     f = fpl.attack_factor([{"chance": 0, "share": 0.3, "age_days": 2}])
     assert 0.8 < f < 0.85
     assert fpl.attack_factor([{"chance": 0, "share": 0.9, "age_days": 0}]) == fpl.FLOOR
+
+
+def test_understat_parse():
+    from pronosticador import understat
+    html = "<script>var datesData = JSON.parse('[{\\x22id\\x22:\\x221\\x22,\\x22isResult\\x22:true,\\x22h\\x22:{\\x22title\\x22:\\x22Athletic Club\\x22},\\x22a\\x22:{\\x22title\\x22:\\x22Real Betis\\x22},\\x22xG\\x22:{\\x22h\\x22:\\x221.5\\x22,\\x22a\\x22:\\x220.7\\x22},\\x22datetime\\x22:\\x222025-09-01 19:00:00\\x22}]');</script>"
+    ev = understat.parse_html(html)
+    df = understat.to_frame(ev, {"Ath Bilbao", "Betis"})
+    assert df.iloc[0]["home"] == "Ath Bilbao" and df.iloc[0]["away"] == "Betis" and df.iloc[0]["hxg"] == 1.5

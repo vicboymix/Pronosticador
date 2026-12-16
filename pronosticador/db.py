@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS outcomes (
     hs INTEGER, as_ INTEGER,         -- remates
     hst INTEGER, ast INTEGER,        -- remates a puerta
     hthg INTEGER, htag INTEGER,      -- goles al descanso
+    hxg REAL, axg REAL,              -- xG de Understat
     c_h REAL, c_d REAL, c_a REAL,    -- cuotas de cierre
     c_o25 REAL, c_u25 REAL,
     source TEXT,
@@ -96,15 +97,16 @@ def connect(path=None):
         con.close()
 
 
-MIGRATIONS = {"outcomes": ["hs", "as_", "hst", "ast", "hthg", "htag"]}
+MIGRATIONS = {"outcomes": ["hs", "as_", "hst", "ast", "hthg", "htag", "hxg REAL", "axg REAL"]}
 
 
 def _migrate(con) -> None:
     for table, cols in MIGRATIONS.items():
         have = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
         for c in cols:
-            if c not in have:
-                con.execute(f"ALTER TABLE {table} ADD COLUMN {c} INTEGER")
+            name, _, typ = c.partition(" ")
+            if name not in have:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {name} {typ or 'INTEGER'}")
 
 
 def match_key(league: str, season: int, home: str, away: str) -> str:

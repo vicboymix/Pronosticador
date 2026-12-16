@@ -122,6 +122,7 @@ function renderResults() {
         <tr><td>Marcador más probable ${p.top_score}</td><td class="n">${mark(me.hit_score)}</td></tr>
         <tr><td>Más de 2,5 (${pct(g["over_2.5"])})</td><td class="n">${r.hg + r.ag} goles ${mark(me.hit_o25)}</td></tr>
         <tr><td>Ambos marcan (${pct(g.btts)})</td><td class="n">${mark(me.hit_btts)}</td></tr>
+        ${r.hxg != null ? `<tr><td>xG real (Understat)</td><td class="n">${num(r.hxg, 2)} - ${num(r.axg, 2)}</td></tr>` : ""}
         ${r.hthg != null && p.first_half ? `<tr><td>Goles 1ª parte (esperados ${num(p.first_half.mean)})</td><td class="n">${r.hthg + r.htag} ${mark(me.hit_fh05)}</td></tr>` : ""}
         ${r.hs != null && p.shots ? `<tr><td>Remates (esperados ${num(p.shots.mean, 0)})</td><td class="n">${r.hs + r.as_}</td></tr>` : ""}
         ${r.hst != null && p.sot ? `<tr><td>Remates a puerta (esperados ${num(p.sot.mean)})</td><td class="n">${r.hst + r.ast}</td></tr>` : ""}

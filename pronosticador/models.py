@@ -40,6 +40,8 @@ class GoalsModel:
     ridge: float = 2.0          # encogimiento hacia el prior
     window_days: int = 1100
     prior_new: tuple[float, float] = (-0.20, 0.15)   # (ataque, defensa) de un ascendido
+    use_xg: bool = True
+    xg_coverage: float = 0.0
     teams: list[str] = field(default_factory=list)
     params: dict = field(default_factory=dict)
     n_matches: dict = field(default_factory=dict)
@@ -59,13 +61,21 @@ class GoalsModel:
         hg = d["hg"].to_numpy(float)
         ag = d["ag"].to_numpy(float)
         yh, ya = hg.copy(), ag.copy()
-        if "hst" in d and d["hst"].notna().mean() > 0.8 and self.w_goals < 1:
+        if "hst" in d and d["hst"].notna().mean() > 0.5 and self.w_goals < 1:
             hst = d["hst"].to_numpy(float)
             ast = d["ast"].to_numpy(float)
             ok = ~np.isnan(hst) & ~np.isnan(ast)
             conv = (hg[ok].sum() + ag[ok].sum()) / max(hst[ok].sum() + ast[ok].sum(), 1)
             yh[ok] = self.w_goals * hg[ok] + (1 - self.w_goals) * conv * hst[ok]
             ya[ok] = self.w_goals * ag[ok] + (1 - self.w_goals) * conv * ast[ok]
+        if self.use_xg and "hxg" in d and self.w_goals < 1:
+            hx = d["hxg"].to_numpy(float)
+            ax = d["axg"].to_numpy(float)
+            okx = ~np.isnan(hx) & ~np.isnan(ax)
+            # Donde hay xG de Understat se usa en lugar de la aproximación por tiros a puerta
+            yh[okx] = self.w_goals * hg[okx] + (1 - self.w_goals) * hx[okx]
+            ya[okx] = self.w_goals * ag[okx] + (1 - self.w_goals) * ax[okx]
+            self.xg_coverage = float(okx.mean())
         n = len(teams)
         new = _new_teams(d, ref, season_of)
         pa = np.array([self.prior_new[0] if t in new else 0.0 for t in teams])

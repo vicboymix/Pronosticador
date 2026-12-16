@@ -33,7 +33,8 @@
     <h2>Cómo funciona</h2>
     <p><b>Goles y 1X2.</b> Modelo Dixon-Coles: cada equipo tiene una fuerza de ataque y de defensa, con ventaja de campo.
       Los partidos recientes pesan más (vida media de alrededor de un año) y los tiros a puerta ayudan a medir el ataque
-      además de los goles. De ahí salen las probabilidades de 1X2, marcadores, más/menos y ambos marcan.</p>
+      además de los goles. Cuando hay datos de <a href="https://understat.com/">Understat</a>, se usan sus goles
+      esperados (xG) en lugar de los tiros a puerta; el peso de cada señal lo decide el backtest. De ahí salen las probabilidades de 1X2, marcadores, más/menos y ambos marcan.</p>
     <p><b>Córners y tarjetas.</b> Modelo por equipo de lo que genera y lo que concede, en casa y fuera, con dispersión
       binomial negativa. En tarjetas se añade el efecto del árbitro, encogido hacia la media para que un árbitro con pocos
       partidos no distorsione. Si el árbitro aún no está designado se usa la media de la liga y el pronóstico se
