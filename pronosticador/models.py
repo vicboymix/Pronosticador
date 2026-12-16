@@ -124,8 +124,9 @@ class GoalsModel:
         la = math.exp(p["mu"] + aa + dh)
         return lh, la
 
-    def score_matrix(self, home: str, away: str) -> np.ndarray:
+    def score_matrix(self, home: str, away: str, mult_h: float = 1.0, mult_a: float = 1.0) -> np.ndarray:
         lh, la = self.rates(home, away)
+        lh, la = lh * mult_h, la * mult_a
         g = np.arange(MAX_GOALS + 1)
         m = np.outer(stats.poisson.pmf(g, lh), stats.poisson.pmf(g, la))
         rho = self.params["rho"]

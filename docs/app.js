@@ -26,6 +26,7 @@ function kpi(label, value) {
 
 function card(m) {
   const p = m.prediction, g = p.goals, c = p.corners, k = p.cards, ctx = p.context || {};
+  const fh = p.first_half, sh = p.shots, st = p.sot, sv = p.saves, ab = p.absences;
   const conf = p.confidence || {};
   const tags = [];
   if (ctx.derby) tags.push("Derbi");
@@ -33,7 +34,14 @@ function card(m) {
   if (ctx.rest_away != null && ctx.rest_away < 60) tags.push(`Descanso visitante: ${ctx.rest_away} d`);
   if (ctx.europe_home) tags.push("Local con semana europea");
   if (ctx.europe_away) tags.push("Visitante con semana europea");
-  const ref = p.referee_name ? `Árbitro: ${esc(p.referee_name)}` : "Árbitro pendiente";
+  let ref = p.referee_name ? `Árbitro: ${esc(p.referee_name)}` : "Árbitro pendiente";
+  if (p.referee_name && k && k.referee_avg != null) ref += ` · media ${num(k.referee_avg)} tarjetas (liga ${num(k.league_avg)})`;
+  if (ab) {
+    const nh = ab.home.filter((x) => x.chance < 75).length, na = ab.away.filter((x) => x.chance < 75).length;
+    if (nh || na) tags.push(`Bajas/dudas: local ${nh} · visitante ${na}`);
+  }
+  const absList = (arr) => arr.length ? arr.map((x) => `<tr><td>${esc(x.player)} <span class="muted">${esc(x.position)}</span></td><td>${esc(x.status)}${x.chance ? " (" + x.chance + "%)" : ""}</td><td class="n">${pct(x.share)}</td></tr>`).join("") : `<tr><td class="muted">Sin bajas conocidas</td></tr>`;
+  const perTeam = (o) => o ? ` (local ${num(o.mean_home)} · visitante ${num(o.mean_away)})` : "";
   const top = (g.top_scores || []).map((s) => `<tr><td>${s.score}</td><td class="n">${pct(s.p)}</td></tr>`).join("");
   const lines = (obj, ls) => ls.filter((l) => obj && obj["over_" + l] != null)
     .map((l) => `<tr><td>Más de ${l}</td><td class="n">${pct(obj["over_" + l])}</td><td class="n">${pct(1 - obj["over_" + l])}</td></tr>`).join("");
@@ -49,23 +57,34 @@ function card(m) {
     <div class="row muted"><span>1 local</span><span>X</span><span>2 visitante</span></div>
     <div class="grid">
       ${kpi("Marcador más probable", g.top_scores?.[0]?.score ?? "–")}
-      ${kpi("Goles esperados", num(g.xg_home) + " - " + num(g.xg_away))}
+      ${kpi("Goles esperados", num(g.xg_home + g.xg_away) + ` <span class="muted">(${num(g.xg_home)}-${num(g.xg_away)})</span>`)}
       ${kpi("Más de 2,5 goles", pct(g["over_2.5"]))}
+      ${fh ? kpi("Goles 1ª parte", num(fh.mean)) : ""}
+      ${fh ? kpi("Gol en 1ª parte", pct(fh["over_0.5"])) : ""}
       ${kpi("Ambos marcan", pct(g.btts))}
-      ${c ? kpi("Córners esperados", num(c.mean)) : ""}
-      ${k ? kpi("Tarjetas esperadas", num(k.mean)) : ""}
-      ${c ? kpi("Más de 9,5 córners", pct(c["over_9.5"])) : ""}
-      ${k ? kpi("Más de 4,5 tarjetas", pct(k["over_4.5"])) : ""}
+      ${sh ? kpi("Remates", num(sh.mean, 0)) : ""}
+      ${st ? kpi("Remates a puerta", num(st.mean)) : ""}
+      ${sv ? kpi("Paradas provocadas", num(sv.mean)) : ""}
+      ${c ? kpi("Córners", num(c.mean) + `<div class="sub">más de 9,5: ${pct(c["over_9.5"])}</div>`) : ""}
+      ${k ? kpi("Tarjetas", num(k.mean) + `<div class="sub">más de 4,5: ${pct(k["over_4.5"])}</div>`) : ""}
       ${p.red ? kpi("Alguna expulsión", pct(p.red.p_any)) : ""}
     </div>
     <div class="tags"><span class="tag">${ref}</span>${tags.map((t) => `<span class="tag">${t}</span>`).join("")}</div>
     <details><summary>Más detalle</summary>
       <h3>Marcadores</h3><table>${top}</table>
       <h3>Goles</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(g, ["0.5", "1.5", "2.5", "3.5", "4.5"])}</table>
+      ${fh ? `<h3>Goles en la 1ª parte${perTeam(fh)}</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(fh, ["0.5", "1.5", "2.5"])}</table>` : ""}
+      ${sh ? `<h3>Remates${perTeam(sh)}</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(sh, ["18.5", "20.5", "22.5", "24.5", "26.5"])}</table>` : ""}
+      ${st ? `<h3>Remates a puerta${perTeam(st)}</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(st, ["6.5", "7.5", "8.5", "9.5", "10.5"])}</table>` : ""}
+      ${sv ? `<h3>Paradas provocadas al portero rival${perTeam(sv)}</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(sv, ["3.5", "4.5", "5.5", "6.5", "7.5"])}</table>` : ""}
       ${c ? `<h3>Córners (local ${num(c.mean_home)} · visitante ${num(c.mean_away)})</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(c, ["7.5", "8.5", "9.5", "10.5", "11.5"])}</table>` : ""}
       ${k ? `<h3>Tarjetas (local ${num(k.mean_home)} · visitante ${num(k.mean_away)})</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(k, ["2.5", "3.5", "4.5", "5.5", "6.5"])}</table>` : ""}
       ${k && k.referee_factor ? `<p class="muted">Efecto del árbitro: ×${num(k.referee_factor, 2)} sobre la media (${k.referee_matches} partidos en el histórico).</p>` : ""}
+      ${k && k.referee_avg != null ? `<p class="muted">Media del árbitro: ${num(k.referee_avg)} tarjetas por partido en ${k.referee_matches} partidos (media de la liga ${num(k.league_avg)}).</p>` : ""}
       ${conf.cards_note ? `<p class="muted">${esc(conf.cards_note)}</p>` : ""}
+      ${ab ? `<h3>Bajas y dudas</h3>
+        <p class="muted">${esc(m.home)}: ataque ×${num(ab.home_factor, 2)} · ${esc(m.away)}: ataque ×${num(ab.away_factor, 2)}. % = peso en los goles y asistencias esperados del equipo. Fuente: ${esc(ab.source)}.</p>
+        <table><tr><th colspan="3">${esc(m.home)}</th></tr>${absList(ab.home)}<tr><th colspan="3">${esc(m.away)}</th></tr>${absList(ab.away)}</table>` : ""}
       ${(conf.reasons || []).map((r) => `<p class="muted">${esc(r)}</p>`).join("")}
       <p class="muted">Portería a cero: local ${pct(g.home_cs)} · visitante ${pct(g.away_cs)}</p>
       <p class="muted">Guardado ${fmtDT(m.frozen_at)} · versión ${esc(p.model_version)} · ${m.versions} versión(es) antes del partido</p>
@@ -103,6 +122,10 @@ function renderResults() {
         <tr><td>Marcador más probable ${p.top_score}</td><td class="n">${mark(me.hit_score)}</td></tr>
         <tr><td>Más de 2,5 (${pct(g["over_2.5"])})</td><td class="n">${r.hg + r.ag} goles ${mark(me.hit_o25)}</td></tr>
         <tr><td>Ambos marcan (${pct(g.btts)})</td><td class="n">${mark(me.hit_btts)}</td></tr>
+        ${r.hthg != null && p.first_half ? `<tr><td>Goles 1ª parte (esperados ${num(p.first_half.mean)})</td><td class="n">${r.hthg + r.htag} ${mark(me.hit_fh05)}</td></tr>` : ""}
+        ${r.hs != null && p.shots ? `<tr><td>Remates (esperados ${num(p.shots.mean, 0)})</td><td class="n">${r.hs + r.as_}</td></tr>` : ""}
+        ${r.hst != null && p.sot ? `<tr><td>Remates a puerta (esperados ${num(p.sot.mean)})</td><td class="n">${r.hst + r.ast}</td></tr>` : ""}
+        ${r.hst != null && p.saves ? `<tr><td>Paradas provocadas (esperadas ${num(p.saves.mean)})</td><td class="n">${Math.max(r.hst - r.hg, 0) + Math.max(r.ast - r.ag, 0)}</td></tr>` : ""}
         ${corners != null && p.corners ? `<tr><td>Córners (esperados ${num(p.corners.mean)})</td><td class="n">${corners} ${mark(me.hit_c95)}</td></tr>` : ""}
         ${cards != null && p.cards ? `<tr><td>Tarjetas (esperadas ${num(p.cards.mean)})</td><td class="n">${cards} ${mark(me.hit_k45)}</td></tr>` : ""}
         ${r.hr != null && p.red ? `<tr><td>Expulsión (${pct(p.red.p_any)})</td><td class="n">${r.hr + r.ar > 0 ? "Sí" : "No"}</td></tr>` : ""}
@@ -134,6 +157,11 @@ function metricsTable(o) {
     ${row("Acierto más/menos 9,5 córners", pct(o.hit_c95), null)}
     ${row("Error medio tarjetas", f(o.cards_mae, 2), null)}
     ${row("Acierto más/menos 4,5 tarjetas", pct(o.hit_k45), null)}
+    ${row("Error medio goles 1ª parte", f(o.fh_mae, 2), null)}
+    ${row("Acierto gol en 1ª parte", pct(o.hit_fh05), null)}
+    ${row("Error medio remates", f(o.shots_mae, 2), null)}
+    ${row("Error medio remates a puerta", f(o.sot_mae, 2), null)}
+    ${row("Error medio paradas provocadas", f(o.saves_mae, 2), null)}
     ${row("Brier expulsión", f(o.brier_red), null)}
   </table>`;
 }

@@ -83,6 +83,21 @@ def match_metrics(pred: dict, res: dict) -> dict:
         m["cards_err"] = float(pred["cards"]["mean"] - kt)
         m["brier_k45"] = float((pred["cards"]["over_4.5"] - int(kt > 4.5)) ** 2)
         m["hit_k45"] = int((pred["cards"]["over_4.5"] > 0.5) == (kt > 4.5))
+    def _ok(*ks):
+        return all(res.get(k) is not None and not _nan(res.get(k)) for k in ks)
+    if "first_half" in pred and _ok("hthg", "htag"):
+        t = res["hthg"] + res["htag"]
+        m["fh_total"] = int(t)
+        m["fh_err"] = float(pred["first_half"]["mean"] - t)
+        m["hit_fh05"] = int((pred["first_half"]["over_0.5"] > 0.5) == (t > 0.5))
+        m["hit_fh15"] = int((pred["first_half"]["over_1.5"] > 0.5) == (t > 1.5))
+    if "shots" in pred and _ok("hs", "as_"):
+        m["shots_err"] = float(pred["shots"]["mean"] - (res["hs"] + res["as_"]))
+    if "sot" in pred and _ok("hst", "ast"):
+        m["sot_err"] = float(pred["sot"]["mean"] - (res["hst"] + res["ast"]))
+        if _ok("hg", "ag") and "saves" in pred:
+            sv = max(res["hst"] - res["hg"], 0) + max(res["ast"] - res["ag"], 0)
+            m["saves_err"] = float(pred["saves"]["mean"] - sv)
     if "red" in pred and res.get("hr") is not None and not _nan(res.get("hr")):
         yr = int(res["hr"] + res["ar"] > 0)
         m["red"] = yr
@@ -104,13 +119,14 @@ def summarize(rows: list[dict]) -> dict:
     df = pd.DataFrame(rows)
     out = {"n": int(len(df))}
     for c in df.columns:
-        if df[c].dtype.kind in "fi" and c not in ("over25", "red", "corners_total", "cards_total"):
+        if df[c].dtype.kind in "fi" and c not in ("over25", "red", "corners_total", "cards_total", "fh_total"):
             out[c] = float(df[c].mean())
             out[c + "_n"] = int(df[c].notna().sum())
     if "corners_err" in df:
         out["corners_mae"] = float(df["corners_err"].abs().mean())
-    if "cards_err" in df:
-        out["cards_mae"] = float(df["cards_err"].abs().mean())
+    for k in ("cards", "fh", "shots", "sot", "saves"):
+        if f"{k}_err" in df:
+            out[f"{k}_mae"] = float(df[f"{k}_err"].abs().mean())
     return out
 
 
@@ -129,13 +145,15 @@ def calibration_table(probs, ys, bins=10) -> list[dict]:
 # ---------------------------------------------------------------- backtest
 
 def result_dict(row) -> dict:
-    keys = ["hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "c_h", "c_d", "c_a", "c_o25", "c_u25"]
+    keys = ["hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst", "ast", "hthg", "htag",
+            "c_h", "c_d", "c_a", "c_o25", "c_u25"]
     out = {}
     for k in keys:
         v = row.get(k) if isinstance(row, dict) else getattr(row, k, None)
         if v is not None and isinstance(v, (float, np.floating)) and math.isnan(v):
             v = None
-        if v is not None and k in ("hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar"):
+        if v is not None and k in ("hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst", "ast",
+                                   "hthg", "htag"):
             v = int(v)
         out[k] = v if v is None else (float(v) if k.startswith("c_") else v)
     return out

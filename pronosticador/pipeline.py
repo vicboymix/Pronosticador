@@ -11,10 +11,10 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from . import config, db, fdcouk, fdorg, names
+from . import config, db, fdcouk, fdorg, fpl, names
 from .evaluation import (calibration_table, fit_calibration, match_metrics, result_dict, summarize,
                          tune, walk_forward)
-from .forecast import LeagueModels, load_params, prepare
+from .forecast import LeagueModels, fingerprint, load_params, prepare
 
 log = logging.getLogger(__name__)
 FINISHED = {"FINISHED", "AWARDED"}
@@ -99,8 +99,19 @@ def update() -> dict:
                 con.execute("UPDATE matches SET referee=?, referee_source='manual', updated_at=? "
                             "WHERE league=? AND home=? AND away=? AND season=?",
                             (ref, now, league, hm, aw, config.season_start_year(dt.date.today())))
+            n_abs = None
+            if league == "E0":
+                rows = fpl.fetch(known)
+                if rows:
+                    con.execute("DELETE FROM absences WHERE league=?", (league,))
+                    for r in rows:
+                        con.execute("INSERT OR REPLACE INTO absences(league, team, player, position, status, chance,"
+                                    " news, share, source, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                                    (league, r["team"], r["player"], r["position"], r["status"], r["chance"],
+                                     r["news"], r["share"], "fpl", r["news_added"]))
+                    n_abs = len(rows)
             n_out = _update_outcomes(con, league, h, now)
-            status["leagues"][league] = {"matches_upserted": n_up, "outcomes": n_out,
+            status["leagues"][league] = {"matches_upserted": n_up, "outcomes": n_out, "absences": n_abs,
                                          "history_rows": int(len(h)),
                                          "last_history_date": str(h["date"].max()),
                                          "source": "football-data.org" if got_fdorg else "football-data.co.uk/fixtures"}
@@ -174,7 +185,8 @@ def _update_outcomes(con, league, h, now) -> int:
             src = "football-data.org"
         else:
             continue
-        cols = ["hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "c_h", "c_d", "c_a", "c_o25", "c_u25"]
+        cols = ["hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst", "ast", "hthg", "htag",
+                "c_h", "c_d", "c_a", "c_o25", "c_u25"]
         old = con.execute("SELECT * FROM outcomes WHERE match_key=?", (m["match_key"],)).fetchone()
         if old is not None and old["source"] == src and all(old[c] == res.get(c) for c in cols):
             continue
@@ -232,9 +244,23 @@ def predict() -> dict:
                               (league, _iso(now), horizon)).fetchall()
             version = f"{config.MODEL_VERSION}+{now.date().isoformat()}"
             n_new = 0
+            abs_rows = con.execute("SELECT * FROM absences WHERE league=?", (league,)).fetchall()
+            by_team: dict[str, list[dict]] = {}
+            for r in abs_rows:
+                by_team.setdefault(r["team"], []).append(
+                    {"player": r["player"], "position": r["position"], "status": r["status"], "chance": r["chance"],
+                     "news": r["news"], "share": r["share"], "news_added": r["updated_at"]})
             for m in ups:
                 ref = names.referee_key(m["referee"], league)
-                pay = lm.forecast(m["home"], m["away"], ref, calib_all.get(league))
+                ah, aa = by_team.get(m["home"], []), by_team.get(m["away"], [])
+                fh = round(fpl.attack_factor(ah), 3) if abs_rows else 1.0
+                fa = round(fpl.attack_factor(aa), 3) if abs_rows else 1.0
+                pay = lm.forecast(m["home"], m["away"], ref, calib_all.get(league), fh, fa)
+                if abs_rows:
+                    key = lambda r: -r["share"]
+                    pay["absences"] = {"home": sorted(ah, key=key), "away": sorted(aa, key=key),
+                                       "home_factor": fh, "away_factor": fa, "source": "Fantasy Premier League"}
+                    pay["fingerprint"] = fingerprint(pay)
                 kick = dt.datetime.fromisoformat(m["kickoff_utc"].replace("Z", "+00:00"))
                 pay["context"] = _context(con, m, h, kick)
                 pay["referee_name"] = m["referee"]
@@ -321,9 +347,10 @@ def backtest(do_tune: bool = False, n_seasons: int = 3) -> dict:
 def _slim(pay: dict) -> dict:
     g = pay["goals"]
     out = {"goals": {k: g[k] for k in ("p_home", "p_draw", "p_away", "over_2.5", "btts", "xg_home", "xg_away")}}
-    for k in ("corners", "cards"):
+    for k in ("corners", "cards", "first_half", "shots", "sot", "saves"):
         if k in pay:
-            out[k] = {kk: pay[k][kk] for kk in ("mean", "over_9.5", "over_4.5") if kk in pay[k]}
+            out[k] = {kk: pay[k][kk] for kk in ("mean", "over_9.5", "over_4.5", "over_0.5", "over_1.5")
+                      if kk in pay[k]}
     if "red" in pay:
         out["red"] = pay["red"]
     return out
@@ -359,7 +386,8 @@ def build_site(status: dict | None = None) -> None:
                              "frozen_at": p["created_at"], "prediction": _round_tree(pay)})
         hist_rows = con.execute(
             "SELECT e.*, m.league, m.kickoff_utc, m.home, m.away, m.referee, p.payload, p.created_at AS pred_at, "
-            "o.hg, o.ag, o.hc, o.ac, o.hk, o.ak, o.hr, o.ar FROM evaluations e "
+            "o.hg, o.ag, o.hc, o.ac, o.hk, o.ak, o.hr, o.ar, o.hs, o.as_, o.hst, o.ast, o.hthg, o.htag "
+            "FROM evaluations e "
             "JOIN matches m USING(match_key) JOIN predictions p ON p.id=e.prediction_id "
             "JOIN outcomes o USING(match_key) ORDER BY m.kickoff_utc DESC").fetchall()
         history_out, per_league = [], {}
@@ -371,7 +399,8 @@ def build_site(status: dict | None = None) -> None:
                 history_out.append({
                     "key": r["match_key"], "league": r["league"], "kickoff": r["kickoff_utc"],
                     "home": r["home"], "away": r["away"], "referee": r["referee"], "predicted_at": r["pred_at"],
-                    "result": {k: r[k] for k in ("hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar")},
+                    "result": {k: r[k] for k in ("hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst",
+                                                  "ast", "hthg", "htag")},
                     "prediction": _round_tree(_slim(pay) | {"top_score": pay["goals"]["top_scores"][0]["score"],
                                                              "confidence": pay.get("confidence", {}).get("level")}),
                     "metrics": _round_tree(met)})

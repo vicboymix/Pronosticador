@@ -50,3 +50,11 @@ def test_match_metrics():
                       "top_scores": [{"score": "1-0", "p": 0.1}]}}
     m = match_metrics(pred, {"hg": 1, "ag": 0, "c_h": 2.0, "c_d": 3.4, "c_a": 4.0})
     assert m["hit_1x2"] == 1 and m["hit_score"] == 1 and "mkt_logloss_1x2" in m
+
+
+def test_attack_factor():
+    from pronosticador import fpl
+    assert fpl.attack_factor([]) == 1.0
+    f = fpl.attack_factor([{"chance": 0, "share": 0.3, "age_days": 2}])
+    assert 0.8 < f < 0.85
+    assert fpl.attack_factor([{"chance": 0, "share": 0.9, "age_days": 0}]) == fpl.FLOOR

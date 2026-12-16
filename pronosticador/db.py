@@ -50,6 +50,9 @@ CREATE TABLE IF NOT EXISTS outcomes (
     hc INTEGER, ac INTEGER,
     hk INTEGER, ak INTEGER,          -- tarjetas (amarillas + rojas)
     hr INTEGER, ar INTEGER,          -- rojas
+    hs INTEGER, as_ INTEGER,         -- remates
+    hst INTEGER, ast INTEGER,        -- remates a puerta
+    hthg INTEGER, htag INTEGER,      -- goles al descanso
     c_h REAL, c_d REAL, c_a REAL,    -- cuotas de cierre
     c_o25 REAL, c_u25 REAL,
     source TEXT,
@@ -61,6 +64,11 @@ CREATE TABLE IF NOT EXISTS evaluations (
     metrics       TEXT NOT NULL,
     complete      INTEGER NOT NULL DEFAULT 0,
     evaluated_at  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS absences (
+    league TEXT, team TEXT, player TEXT, position TEXT, status TEXT,
+    chance INTEGER, news TEXT, share REAL, source TEXT, updated_at TEXT,  -- updated_at = fecha de la noticia
+    PRIMARY KEY (league, team, player)
 );
 CREATE TABLE IF NOT EXISTS team_games (
     fd_id INTEGER, team_id INTEGER, utc TEXT, comp TEXT,
@@ -80,11 +88,23 @@ def connect(path=None):
     con = sqlite3.connect(path)
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
+    _migrate(con)
     try:
         yield con
         con.commit()
     finally:
         con.close()
+
+
+MIGRATIONS = {"outcomes": ["hs", "as_", "hst", "ast", "hthg", "htag"]}
+
+
+def _migrate(con) -> None:
+    for table, cols in MIGRATIONS.items():
+        have = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+        for c in cols:
+            if c not in have:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {c} INTEGER")
 
 
 def match_key(league: str, season: int, home: str, away: str) -> str:

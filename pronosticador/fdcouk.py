@@ -27,6 +27,7 @@ REQUIRED = ["Date", "HomeTeam", "AwayTeam", "FTHG", "FTAG"]
 OPTIONAL_NUM = {
     "HS": "hs", "AS": "as_", "HST": "hst", "AST": "ast", "HC": "hc", "AC": "ac",
     "HF": "hf", "AF": "af", "HY": "hy", "AY": "ay", "HR": "hr", "AR": "ar",
+    "HTHG": "hthg", "HTAG": "htag",
 }
 
 

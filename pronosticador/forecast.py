@@ -16,6 +16,13 @@ log = logging.getLogger(__name__)
 
 CORNER_LINES = (7.5, 8.5, 9.5, 10.5, 11.5)
 CARD_LINES = (2.5, 3.5, 4.5, 5.5, 6.5)
+# Mercados adicionales: clave -> (columna local, columna visitante, líneas)
+EXTRA = {
+    "first_half": ("hthg", "htag", (0.5, 1.5, 2.5)),
+    "shots": ("hs", "as_", (18.5, 20.5, 22.5, 24.5, 26.5)),
+    "sot": ("hst", "ast", (6.5, 7.5, 8.5, 9.5, 10.5)),
+    "saves": ("hsv", "asv", (3.5, 4.5, 5.5, 6.5, 7.5)),   # paradas que cada equipo provoca al portero rival
+}
 DEFAULT_PARAMS = {"xi": 0.0019, "w_goals": 0.7, "ridge": 2.0}
 
 
@@ -31,6 +38,12 @@ def prepare(hist: pd.DataFrame) -> pd.DataFrame:
     d["hk"] = d["hy"] + d["hr"].fillna(0)
     d["ak"] = d["ay"] + d["ar"].fillna(0)
     d["reds"] = d["hr"].fillna(0) + d["ar"].fillna(0)
+    for c in ("hthg", "htag", "hs", "as_", "hst", "ast"):
+        if c not in d:
+            d[c] = np.nan
+    # paradas provocadas = remates a puerta propios - goles propios
+    d["hsv"] = (d["hst"] - d["hg"]).clip(lower=0)
+    d["asv"] = (d["ast"] - d["ag"]).clip(lower=0)
     if "ref_key" not in d:
         d["ref_key"] = None
     return d
@@ -52,14 +65,41 @@ class LeagueModels:
             self.cards = CountModel("hk", "ak", xi=params["xi"], use_referee=True).fit(hist, ref)
         except ValueError as e:
             log.warning("Sin modelo de tarjetas: %s", e)
-        past = hist[pd.to_datetime(hist["date"]) < pd.Timestamp(ref)].dropna(subset=["reds"])
+        self.extra = {}
+        for key, (hc, ac, _) in EXTRA.items():
+            try:
+                self.extra[key] = CountModel(hc, ac, xi=params["xi"]).fit(hist, ref)
+            except ValueError as e:
+                log.warning("Sin modelo %s: %s", key, e)
+        past_all = hist[pd.to_datetime(hist["date"]) < pd.Timestamp(ref)]
+        # Media bruta de tarjetas por árbitro (últimos 3 años)
+        recent3 = past_all[pd.to_datetime(past_all["date"]) >= pd.Timestamp(ref) - pd.Timedelta(days=1100)]
+        rk = recent3.dropna(subset=["ref_key", "hk", "ak"])
+        self.ref_avg = {r: (float((g["hk"] + g["ak"]).mean()), int(len(g))) for r, g in rk.groupby("ref_key")}
+        self.league_cards_avg = float((recent3["hk"] + recent3["ak"]).mean()) if len(recent3) else None
+        past = past_all.dropna(subset=["reds"])
         recent = past.tail(1500)
         self.red_rate = float(recent["reds"].mean()) if len(recent) else 0.2
         self.cards_mean_recent = float((recent["hk"] + recent["ak"]).mean()) if len(recent) else 4.5
 
-    def forecast(self, home: str, away: str, referee: str | None = None, calib: dict | None = None) -> dict:
-        g = goal_markets(self.goals.score_matrix(home, away))
+    def forecast(self, home: str, away: str, referee: str | None = None, calib: dict | None = None,
+                 mult_h: float = 1.0, mult_a: float = 1.0) -> dict:
+        """mult_h / mult_a: factor sobre el ataque de cada equipo (p. ej. por bajas)."""
+        g = goal_markets(self.goals.score_matrix(home, away, mult_h, mult_a))
         out = {"goals": g}
+        for key, m in self.extra.items():
+            mh, ma = m.means(home, away)
+            mh, ma = mh * mult_h, ma * mult_a   # todo escala con el ataque propio
+            lines = EXTRA[key][2]
+            if key == "first_half":
+                from scipy import stats as _st
+                kk = np.arange(16)
+                dist = _st.poisson.pmf(kk, mh + ma)
+                x = count_markets(dist / dist.sum(), lines)
+            else:
+                x = count_markets(m.total_dist(mh + ma, 80), lines)
+            x.update({"mean_home": mh, "mean_away": ma})
+            out[key] = x
         if self.corners:
             mh, ma = self.corners.means(home, away)
             c = count_markets(self.corners.total_dist(mh + ma), CORNER_LINES)
@@ -71,7 +111,9 @@ class LeagueModels:
             k = count_markets(self.cards.total_dist(mh + ma), CARD_LINES)
             k.update({"mean_home": mh, "mean_away": ma, "referee": referee,
                       "referee_matches": int(self.cards.n_ref.get(referee, 0)) if referee else 0,
-                      "referee_factor": math.exp(self.cards.params["ref"].get(referee, 0.0)) if referee else None})
+                      "referee_factor": math.exp(self.cards.params["ref"].get(referee, 0.0)) if referee else None,
+                      "referee_avg": self.ref_avg.get(referee, (None, 0))[0] if referee else None,
+                      "league_avg": self.league_cards_avg})
             out["cards"] = k
             ratio = (mh + ma) / max(self.cards_mean_recent, 0.5)
             lam_r = self.red_rate * ratio
@@ -114,6 +156,11 @@ def fingerprint(out: dict) -> dict:
     f = {k: round(g[k], 2) for k in ("p_home", "p_draw", "p_away", "over_2.5", "btts")}
     if "corners" in out:
         f["corners"] = round(out["corners"]["mean"], 1)
+    for k in ("shots", "sot", "saves", "first_half"):
+        if k in out:
+            f[k] = round(out[k]["mean"], 1)
+    if "absences" in out:
+        f["abs"] = [out["absences"].get("home_factor"), out["absences"].get("away_factor")]
     if "cards" in out:
         f["cards"] = round(out["cards"]["mean"], 1)
         f["referee"] = out["cards"].get("referee")
