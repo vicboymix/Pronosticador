@@ -78,7 +78,7 @@ def _parse_date(s: pd.Series) -> pd.Series:
     return d.fillna(d2)
 
 
-def parse_csv(path: Path, div: str, season_year: int | None = None) -> pd.DataFrame:
+def parse_csv(path: Path, div: str, season_year: int | None = None, fixtures: bool = False) -> pd.DataFrame:
     raw = path.read_bytes()
     try:
         text = raw.decode("utf-8-sig")
@@ -86,6 +86,9 @@ def parse_csv(path: Path, div: str, season_year: int | None = None) -> pd.DataFr
         text = raw.decode("latin-1")
     df = pd.read_csv(io.StringIO(text), on_bad_lines="skip")
     df.columns = [c.strip() for c in df.columns]
+    for c in ("FTHG", "FTAG"):
+        if fixtures and c not in df.columns:
+            df[c] = np.nan
     missing = [c for c in REQUIRED if c not in df.columns]
     if missing:
         raise ValueError(f"{path}: faltan columnas {missing}")
@@ -154,7 +157,7 @@ def load_fixtures(today: dt.date | None = None) -> pd.DataFrame:
     if not p:
         return pd.DataFrame()
     try:
-        df = parse_csv(p, "", season_year=config.season_start_year(today or dt.date.today()))
+        df = parse_csv(p, "", season_year=config.season_start_year(today or dt.date.today()), fixtures=True)
     except Exception as e:  # noqa: BLE001
         log.error("fixtures.csv ilegible: %s", e)
         return pd.DataFrame()
