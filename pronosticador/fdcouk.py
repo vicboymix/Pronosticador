@@ -161,4 +161,6 @@ def load_fixtures(today: dt.date | None = None) -> pd.DataFrame:
     except Exception as e:  # noqa: BLE001
         log.error("fixtures.csv ilegible: %s", e)
         return pd.DataFrame()
+    log.info("fixtures.csv: %d filas; ligas %s; fechas %s a %s", len(df),
+             df["league"].value_counts().to_dict(), df["date"].min(), df["date"].max())
     return df[df["league"].isin(config.LEAGUES)].reset_index(drop=True)
