@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<meta name="robots" content="noindex">
+<title>Pronosticador</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Pronosticador</h1>
+  <div id="updated" class="muted"></div>
+</header>
+<nav id="tabs">
+  <button data-tab="proximos" class="active">Próximos</button>
+  <button data-tab="resultados">Resultados</button>
+  <button data-tab="rendimiento">Rendimiento</button>
+  <button data-tab="info">Cómo funciona</button>
+</nav>
+<div id="filters">
+  <select id="league"><option value="">Todas las ligas</option></select>
+</div>
+<main>
+  <section id="proximos" class="tab active"></section>
+  <section id="resultados" class="tab"></section>
+  <section id="rendimiento" class="tab"></section>
+  <section id="info" class="tab">
+    <h2>Cómo funciona</h2>
+    <p><b>Goles y 1X2.</b> Modelo Dixon-Coles: cada equipo tiene una fuerza de ataque y de defensa, con ventaja de campo.
+      Los partidos recientes pesan más (vida media de alrededor de un año) y los tiros a puerta ayudan a medir el ataque
+      además de los goles. De ahí salen las probabilidades de 1X2, marcadores, más/menos y ambos marcan.</p>
+    <p><b>Córners y tarjetas.</b> Modelo por equipo de lo que genera y lo que concede, en casa y fuera, con dispersión
+      binomial negativa. En tarjetas se añade el efecto del árbitro, encogido hacia la media para que un árbitro con pocos
+      partidos no distorsione. Si el árbitro aún no está designado se usa la media de la liga y el pronóstico se
+      recalcula cuando se publica.</p>
+    <p><b>Expulsiones.</b> Tasa de rojas de la liga ajustada por la dureza esperada del partido. Es un evento raro: tómalo
+      como orientación.</p>
+    <p><b>Seguimiento honesto.</b> Cada pronóstico se guarda antes del partido y no se puede modificar (la base de datos lo
+      impide y el historial de Git lo deja auditado). Tras el partido se compara con el resultado real y con la cuota de
+      cierre del mercado, que es el listón a batir.</p>
+    <p><b>Recalibración.</b> Los modelos se reajustan en cada ejecución con los datos nuevos, y cada semana un backtest
+      sobre temporadas pasadas revisa la calibración. Solo se aplica una corrección si mejora fuera de muestra.</p>
+    <p><b>Confianza.</b> Alta, media o baja según cuántos partidos recientes hay de cada equipo en la liga (los
+      ascendidos empiezan con menos datos) y si el árbitro ya es conocido.</p>
+    <p class="muted">Datos: <a href="https://www.football-data.co.uk/">football-data.co.uk</a> (histórico, estadísticas y
+      cuotas de cierre) y <a href="https://www.football-data.org/">football-data.org</a> (calendario, resultados y
+      árbitros). Uso personal y no comercial. Esto son probabilidades estimadas, no consejos de apuesta.</p>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

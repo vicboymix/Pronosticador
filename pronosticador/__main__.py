@@ -1,0 +1,38 @@
+"""Uso: python -m pronosticador [all|update|predict|evaluate|backtest|tune|site]"""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+
+from . import db, pipeline
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="pronosticador")
+    ap.add_argument("task", nargs="?", default="all",
+                    choices=["all", "update", "predict", "evaluate", "backtest", "tune", "site"])
+    args = ap.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    log = logging.getLogger("pronosticador")
+    db.restore()
+    status = None
+    if args.task in ("all", "update"):
+        status = pipeline.update()
+        log.info("update: %s", json.dumps(status, ensure_ascii=False))
+    if args.task in ("all", "evaluate"):
+        log.info("evaluate: %s", pipeline.evaluate())
+    if args.task in ("backtest", "tune"):
+        log.info("backtest: %s", pipeline.backtest(do_tune=args.task == "tune"))
+    if args.task in ("all", "predict"):
+        log.info("predict: %s", pipeline.predict())
+    if args.task in ("all", "site", "backtest", "tune", "evaluate", "predict"):
+        pipeline.build_site(status)
+        log.info("web actualizada")
+    db.dump()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

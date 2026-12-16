@@ -1,0 +1,39 @@
+# Pronosticador
+
+Pronósticos de fútbol para **LaLiga** y **Premier League**: 1X2, marcadores, más/menos goles, ambos marcan,
+córners, tarjetas (con árbitro) y probabilidad de expulsión. Todo gratis: GitHub Actions calcula y GitHub Pages
+publica la web (carpeta `docs/`).
+
+## Cómo funciona
+
+| Pieza | Qué hace |
+|---|---|
+| `pronosticador/fdcouk.py` | Descarga el histórico de [football-data.co.uk](https://www.football-data.co.uk/) (goles, tiros, córners, tarjetas, árbitro en Premier, cuotas de cierre). Se guarda en `data/raw/` y **no se publica**. |
+| `pronosticador/fdorg.py` | Calendario, resultados y árbitro designado de [football-data.org](https://www.football-data.org/) (plan gratis), más Champions para detectar semana europea. Sin clave usa `fixtures.csv` de football-data.co.uk. |
+| `pronosticador/models.py` | Dixon-Coles con ponderación temporal, ventaja de campo y tiros a puerta; modelos log-lineales con binomial negativa para córners y tarjetas (con efecto árbitro encogido). |
+| `pronosticador/forecast.py` | Pronóstico de un partido, nivel de confianza y calibración. |
+| `pronosticador/evaluation.py` | Métricas (log-loss, RPS, Brier, acierto), comparación con la cuota de cierre, backtest semana a semana y recalibración que solo se aplica si mejora fuera de muestra. |
+| `pronosticador/db.py` | SQLite con pronósticos **inmutables** (triggers que impiden modificarlos, borrarlos o guardarlos después del inicio). Se versiona como volcado de texto `data/pronosticador.sql`. |
+| `docs/` | Web estática para móvil. |
+
+## Automatización
+
+- `Pronósticos` (cada 3 h): actualiza datos, evalúa partidos jugados, reajusta modelos y guarda pronósticos nuevos.
+- `Backtest y recalibración` (lunes): backtest de las últimas temporadas y recalibración. Lanzándolo a mano con
+  `tune` reajusta también los hiperparámetros.
+
+## Ajustes manuales (solo respaldo)
+
+- `overrides/referees.csv`: `home,away,referee` con los nombres de football-data.co.uk si un árbitro no llega solo.
+- `overrides/team_names.csv`: equivalencias de nombres si aparece un equipo nuevo sin mapear.
+
+## Uso local
+
+```bash
+pip install -r requirements.txt
+export FOOTBALL_DATA_ORG_TOKEN=...   # opcional
+python -m pronosticador backtest     # primera vez
+python -m pronosticador all
+```
+
+Uso personal y no comercial. Son probabilidades estimadas, no consejos de apuesta.

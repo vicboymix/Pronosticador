@@ -1,0 +1,143 @@
+"""Almacenamiento SQLite: partidos, pronósticos congelados, resultados y evaluación."""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import sqlite3
+from contextlib import contextmanager
+
+from . import config
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS matches (
+    match_key   TEXT PRIMARY KEY,           -- liga-temporada-local-visitante
+    league      TEXT NOT NULL,
+    season      INTEGER NOT NULL,
+    matchday    INTEGER,
+    kickoff_utc TEXT,
+    home        TEXT NOT NULL,
+    away        TEXT NOT NULL,
+    home_fd_id  INTEGER,
+    away_fd_id  INTEGER,
+    status      TEXT,
+    referee     TEXT,
+    referee_source TEXT,
+    hg INTEGER, ag INTEGER,
+    updated_at  TEXT
+);
+CREATE TABLE IF NOT EXISTS predictions (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    match_key     TEXT NOT NULL REFERENCES matches(match_key),
+    created_at    TEXT NOT NULL,
+    kickoff_utc   TEXT,
+    model_version TEXT NOT NULL,
+    referee_used  TEXT,
+    payload       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_pred_match ON predictions(match_key, created_at);
+-- Impide modificar o borrar pronósticos: son inmutables
+CREATE TRIGGER IF NOT EXISTS predictions_no_update BEFORE UPDATE ON predictions
+BEGIN SELECT RAISE(ABORT, 'los pronosticos son inmutables'); END;
+CREATE TRIGGER IF NOT EXISTS predictions_no_delete BEFORE DELETE ON predictions
+BEGIN SELECT RAISE(ABORT, 'los pronosticos son inmutables'); END;
+-- Impide guardar un pronóstico después del inicio del partido
+CREATE TRIGGER IF NOT EXISTS predictions_before_kickoff BEFORE INSERT ON predictions
+WHEN NEW.kickoff_utc IS NOT NULL AND NEW.created_at >= NEW.kickoff_utc
+BEGIN SELECT RAISE(ABORT, 'pronostico posterior al inicio'); END;
+CREATE TABLE IF NOT EXISTS outcomes (
+    match_key TEXT PRIMARY KEY,
+    hg INTEGER, ag INTEGER,
+    hc INTEGER, ac INTEGER,
+    hk INTEGER, ak INTEGER,          -- tarjetas (amarillas + rojas)
+    hr INTEGER, ar INTEGER,          -- rojas
+    c_h REAL, c_d REAL, c_a REAL,    -- cuotas de cierre
+    c_o25 REAL, c_u25 REAL,
+    source TEXT,
+    updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS evaluations (
+    match_key     TEXT PRIMARY KEY,
+    prediction_id INTEGER NOT NULL,
+    metrics       TEXT NOT NULL,
+    complete      INTEGER NOT NULL DEFAULT 0,
+    evaluated_at  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS team_games (
+    fd_id INTEGER, team_id INTEGER, utc TEXT, comp TEXT,
+    PRIMARY KEY (fd_id, team_id)
+);
+"""
+
+
+def now_utc() -> str:
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+@contextmanager
+def connect(path=None):
+    path = path or config.DB_PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(path)
+    con.row_factory = sqlite3.Row
+    con.executescript(SCHEMA)
+    try:
+        yield con
+        con.commit()
+    finally:
+        con.close()
+
+
+def match_key(league: str, season: int, home: str, away: str) -> str:
+    return f"{league}-{season}-{home}-{away}"
+
+
+def latest_prediction(con, key: str, before: str | None = None):
+    q = "SELECT * FROM predictions WHERE match_key=?"
+    args = [key]
+    if before:
+        q += " AND created_at < ?"
+        args.append(before)
+    q += " ORDER BY created_at DESC, id DESC LIMIT 1"
+    return con.execute(q, args).fetchone()
+
+
+def add_prediction(con, key: str, kickoff: str | None, version: str, referee: str | None,
+                   payload: dict) -> bool:
+    """Añade una versión nueva solo si cambia algo y el partido no ha empezado."""
+    now = now_utc()
+    if kickoff and now >= kickoff:
+        return False
+    body = json.dumps(payload, sort_keys=True, ensure_ascii=False)
+    last = latest_prediction(con, key)
+    if last is not None:
+        old = json.loads(last["payload"])
+        # Solo se guarda una versión nueva si hay un cambio relevante (huella redondeada)
+        if old.get("fingerprint") == payload.get("fingerprint"):
+            return False
+    con.execute("INSERT INTO predictions(match_key, created_at, kickoff_utc, model_version, referee_used, payload)"
+                " VALUES (?,?,?,?,?,?)", (key, now, kickoff, version, referee, body))
+    return True
+
+
+# La base de datos se versiona en Git como volcado SQL de texto (diffs legibles y pequeños);
+# el fichero .sqlite se reconstruye al empezar y no se sube.
+def restore(path=None, dump=None) -> None:
+    path = path or config.DB_PATH
+    dump = dump or config.DB_DUMP_PATH
+    if path.exists() or not dump.exists():
+        return
+    con = sqlite3.connect(path)
+    con.executescript(dump.read_text(encoding="utf-8"))
+    con.commit()
+    con.close()
+
+
+def dump(path=None, dump_path=None) -> None:
+    path = path or config.DB_PATH
+    dump_path = dump_path or config.DB_DUMP_PATH
+    if not path.exists():
+        return
+    con = sqlite3.connect(path)
+    lines = list(con.iterdump())
+    con.close()
+    dump_path.write_text("\n".join(lines) + "\n", encoding="utf-8")

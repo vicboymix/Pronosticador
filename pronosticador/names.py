@@ -1,0 +1,137 @@
+"""Equivalencias de nombres de equipos y árbitros entre fuentes.
+
+El nombre canónico de un equipo es el de football-data.co.uk.
+Se pueden añadir correcciones manuales en overrides/team_names.csv (fdorg_name,canonical).
+"""
+from __future__ import annotations
+
+import csv
+import difflib
+import logging
+import re
+import unicodedata
+
+from . import config
+
+log = logging.getLogger(__name__)
+
+STOP = {"fc", "cf", "afc", "ud", "cd", "rcd", "sd", "rc", "ca", "sad", "club", "de", "del", "la",
+        "futbol", "balompie", "and", "&", "hove", "albion", "the"}
+
+# nombre normalizado de football-data.org -> nombre de football-data.co.uk
+ALIASES = {
+    # LaLiga
+    "deportivo alaves": "Alaves", "alaves": "Alaves",
+    "athletic": "Ath Bilbao", "athletic bilbao": "Ath Bilbao",
+    "atletico madrid": "Ath Madrid", "atletico": "Ath Madrid", "atleti": "Ath Madrid",
+    "barcelona": "Barcelona", "barca": "Barcelona",
+    "real betis": "Betis", "betis": "Betis",
+    "celta vigo": "Celta", "celta": "Celta",
+    "espanyol barcelona": "Espanol", "espanyol": "Espanol",
+    "getafe": "Getafe", "girona": "Girona", "levante": "Levante", "mallorca": "Mallorca",
+    "osasuna": "Osasuna", "real oviedo": "Oviedo", "oviedo": "Oviedo",
+    "real madrid": "Real Madrid", "sevilla": "Sevilla",
+    "real sociedad": "Sociedad", "sociedad": "Sociedad",
+    "valencia": "Valencia", "rayo vallecano madrid": "Vallecano", "rayo vallecano": "Vallecano",
+    "villarreal": "Villarreal", "elche": "Elche", "las palmas": "Las Palmas",
+    "leganes": "Leganes", "real valladolid": "Valladolid", "valladolid": "Valladolid",
+    "cadiz": "Cadiz", "granada": "Granada", "almeria": "Almeria", "eibar": "Eibar",
+    "racing santander": "Santander", "racing": "Santander",
+    "deportivo coruna": "La Coruna", "deportivo": "La Coruna",
+    "sporting gijon": "Sp Gijon", "real sporting gijon": "Sp Gijon",
+    "real zaragoza": "Zaragoza", "malaga": "Malaga", "huesca": "Huesca", "cordoba": "Cordoba",
+    "tenerife": "Tenerife", "burgos": "Burgos", "castellon": "Castellon", "mirandes": "Mirandes",
+    "albacete": "Albacete", "eldense": "Eldense", "andorra": "Andorra",
+    # Premier
+    "arsenal": "Arsenal", "aston villa": "Aston Villa", "bournemouth": "Bournemouth",
+    "brentford": "Brentford", "brighton": "Brighton", "burnley": "Burnley", "chelsea": "Chelsea",
+    "crystal palace": "Crystal Palace", "everton": "Everton", "fulham": "Fulham",
+    "leeds united": "Leeds", "leeds": "Leeds", "liverpool": "Liverpool",
+    "manchester city": "Man City", "man city": "Man City",
+    "manchester united": "Man United", "man united": "Man United",
+    "newcastle united": "Newcastle", "newcastle": "Newcastle",
+    "nottingham forest": "Nott'm Forest", "nottingham": "Nott'm Forest",
+    "sunderland": "Sunderland", "tottenham hotspur": "Tottenham", "tottenham": "Tottenham",
+    "west ham united": "West Ham", "west ham": "West Ham",
+    "wolverhampton wanderers": "Wolves", "wolverhampton": "Wolves", "wolves": "Wolves",
+    "ipswich town": "Ipswich", "leicester city": "Leicester", "southampton": "Southampton",
+    "luton town": "Luton", "sheffield united": "Sheffield United", "coventry city": "Coventry",
+    "middlesbrough": "Middlesbrough", "hull city": "Hull", "stoke city": "Stoke",
+    "norwich city": "Norwich", "watford": "Watford", "west bromwich": "West Brom",
+    "swansea city": "Swansea", "birmingham city": "Birmingham", "millwall": "Millwall",
+    "bristol city": "Bristol City", "queens park rangers": "QPR", "cardiff city": "Cardiff",
+    "preston north end": "Preston", "blackburn rovers": "Blackburn", "derby county": "Derby",
+    "wrexham": "Wrexham", "portsmouth": "Portsmouth", "charlton athletic": "Charlton",
+}
+
+
+def strip_accents(s: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
+
+
+def norm(s: str) -> str:
+    s = strip_accents(s).lower()
+    s = re.sub(r"[^a-z0-9& ]", " ", s)
+    toks = [t for t in s.split() if t not in STOP and not re.fullmatch(r"\d+", t)]
+    return " ".join(toks)
+
+
+def _load_overrides() -> dict[str, str]:
+    p = config.OVERRIDES_DIR / "team_names.csv"
+    out = {}
+    if p.exists():
+        with p.open(encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                if row.get("fdorg_name") and row.get("canonical"):
+                    out[norm(row["fdorg_name"])] = row["canonical"].strip()
+    return out
+
+
+_OVR = None
+UNMAPPED: set[str] = set()
+
+
+def canonical_team(name: str, short: str | None = None, known: set[str] | None = None) -> str:
+    """Convierte un nombre de football-data.org al canónico de football-data.co.uk."""
+    global _OVR
+    if _OVR is None:
+        _OVR = _load_overrides()
+    for cand in (name, short):
+        if not cand:
+            continue
+        n = norm(cand)
+        if n in _OVR:
+            return _OVR[n]
+        if n in ALIASES:
+            return ALIASES[n]
+    if known:
+        if name in known:
+            return name
+        kn = {norm(k): k for k in known}
+        for cand in (name, short):
+            if not cand:
+                continue
+            m = difflib.get_close_matches(norm(cand), list(kn), n=1, cutoff=0.8)
+            if m:
+                return kn[m[0]]
+    UNMAPPED.add(name)
+    log.warning("Equipo sin equivalencia: %s (%s)", name, short)
+    return short or name
+
+
+def referee_key(name: str | None, league: str) -> str | None:
+    """Clave normalizada de árbitro.
+
+    Premier (football-data.co.uk usa 'M Oliver'): inicial + último apellido.
+    Resto: nombre completo sin acentos.
+    """
+    if not name or str(name).strip().lower() in {"nan", "none", ""}:
+        return None
+    s = strip_accents(str(name)).strip()
+    s = re.sub(r"\s+", " ", s)
+    parts = s.replace(".", " ").split()
+    if league == "E0":
+        if len(parts) == 1:
+            return parts[0].title()
+        return f"{parts[0][0].upper()} {parts[-1].title()}"
+    return " ".join(p.title() for p in parts)

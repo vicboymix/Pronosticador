@@ -1,0 +1,145 @@
+"""Construcción de modelos por liga y pronóstico de un partido."""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import logging
+import math
+
+import numpy as np
+import pandas as pd
+
+from . import config
+from .models import CountModel, GoalsModel, count_markets, goal_markets
+
+log = logging.getLogger(__name__)
+
+CORNER_LINES = (7.5, 8.5, 9.5, 10.5, 11.5)
+CARD_LINES = (2.5, 3.5, 4.5, 5.5, 6.5)
+DEFAULT_PARAMS = {"xi": 0.0019, "w_goals": 0.7, "ridge": 2.0}
+
+
+def load_params() -> dict:
+    if config.PARAMS_PATH.exists():
+        p = json.loads(config.PARAMS_PATH.read_text())
+        return {**DEFAULT_PARAMS, **p.get("goals", {})}
+    return dict(DEFAULT_PARAMS)
+
+
+def prepare(hist: pd.DataFrame) -> pd.DataFrame:
+    d = hist.copy()
+    d["hk"] = d["hy"] + d["hr"].fillna(0)
+    d["ak"] = d["ay"] + d["ar"].fillna(0)
+    d["reds"] = d["hr"].fillna(0) + d["ar"].fillna(0)
+    if "ref_key" not in d:
+        d["ref_key"] = None
+    return d
+
+
+class LeagueModels:
+    def __init__(self, hist: pd.DataFrame, ref: dt.date, params: dict | None = None):
+        params = params or load_params()
+        self.ref = ref
+        self.goals = GoalsModel(xi=params["xi"], w_goals=params["w_goals"], ridge=params["ridge"])
+        self.goals.fit(hist, ref, config.season_start_year)
+        self.corners = None
+        self.cards = None
+        try:
+            self.corners = CountModel("hc", "ac", xi=params["xi"]).fit(hist, ref)
+        except ValueError as e:
+            log.warning("Sin modelo de córners: %s", e)
+        try:
+            self.cards = CountModel("hk", "ak", xi=params["xi"], use_referee=True).fit(hist, ref)
+        except ValueError as e:
+            log.warning("Sin modelo de tarjetas: %s", e)
+        past = hist[pd.to_datetime(hist["date"]) < pd.Timestamp(ref)].dropna(subset=["reds"])
+        recent = past.tail(1500)
+        self.red_rate = float(recent["reds"].mean()) if len(recent) else 0.2
+        self.cards_mean_recent = float((recent["hk"] + recent["ak"]).mean()) if len(recent) else 4.5
+
+    def forecast(self, home: str, away: str, referee: str | None = None, calib: dict | None = None) -> dict:
+        g = goal_markets(self.goals.score_matrix(home, away))
+        out = {"goals": g}
+        if self.corners:
+            mh, ma = self.corners.means(home, away)
+            c = count_markets(self.corners.total_dist(mh + ma), CORNER_LINES)
+            c.update({"mean_home": mh, "mean_away": ma})
+            out["corners"] = c
+        if self.cards:
+            known_ref = referee if referee in self.cards.params["ref"] else None
+            mh, ma = self.cards.means(home, away, known_ref)
+            k = count_markets(self.cards.total_dist(mh + ma), CARD_LINES)
+            k.update({"mean_home": mh, "mean_away": ma, "referee": referee,
+                      "referee_matches": int(self.cards.n_ref.get(referee, 0)) if referee else 0,
+                      "referee_factor": math.exp(self.cards.params["ref"].get(referee, 0.0)) if referee else None})
+            out["cards"] = k
+            ratio = (mh + ma) / max(self.cards_mean_recent, 0.5)
+            lam_r = self.red_rate * ratio
+            out["red"] = {"p_any": 1 - math.exp(-lam_r), "expected": lam_r}
+        out["raw"] = {k: g[k] for k in ("p_home", "p_draw", "p_away", "over_2.5", "btts")}
+        if calib:
+            apply_calibration(out, calib)
+        out["confidence"] = self.confidence(home, away, referee, out)
+        out["fingerprint"] = fingerprint(out)
+        return out
+
+    def confidence(self, home, away, referee, out) -> dict:
+        n_h = self.goals.n_matches.get(home, 0)
+        n_a = self.goals.n_matches.get(away, 0)
+        reasons = []
+        score = 2
+        if min(n_h, n_a) < 8:
+            score = 0
+            reasons.append("Equipo con pocos partidos recientes en la liga")
+        elif min(n_h, n_a) < 20:
+            score = 1
+            reasons.append("Datos recientes limitados de algún equipo")
+        new = set(self.goals.params.get("new", []))
+        if home in new or away in new:
+            reasons.append("Equipo recién ascendido")
+            score = min(score, 1)
+        cards_note = None
+        if self.cards is not None:
+            if not referee:
+                cards_note = "Árbitro aún no designado: tarjetas con media de la liga"
+            elif self.cards.n_ref.get(referee, 0) < 10:
+                cards_note = "Árbitro con poco historial: su efecto está encogido hacia la media"
+        level = ["baja", "media", "alta"][score]
+        return {"level": level, "reasons": reasons, "cards_note": cards_note,
+                "n_home": n_h, "n_away": n_a}
+
+
+def fingerprint(out: dict) -> dict:
+    g = out["goals"]
+    f = {k: round(g[k], 2) for k in ("p_home", "p_draw", "p_away", "over_2.5", "btts")}
+    if "corners" in out:
+        f["corners"] = round(out["corners"]["mean"], 1)
+    if "cards" in out:
+        f["cards"] = round(out["cards"]["mean"], 1)
+        f["referee"] = out["cards"].get("referee")
+    return f
+
+
+# ---------------------------------------------------------------- calibración
+
+def _logit(p):
+    p = np.clip(p, 1e-6, 1 - 1e-6)
+    return np.log(p / (1 - p))
+
+
+def apply_calibration(out: dict, calib: dict) -> None:
+    g = out["goals"]
+    t = calib.get("1x2_temperature")
+    if t and abs(t - 1) > 1e-6:
+        p = np.array([g["p_home"], g["p_draw"], g["p_away"]])
+        q = np.exp(np.log(np.clip(p, 1e-9, 1)) / t)
+        q /= q.sum()
+        g["p_home"], g["p_draw"], g["p_away"] = map(float, q)
+    for key, path in (("over_2.5", ("goals", "over_2.5")), ("btts", ("goals", "btts")),
+                      ("corners_over_9.5", ("corners", "over_9.5")), ("cards_over_4.5", ("cards", "over_4.5"))):
+        ab = calib.get(key)
+        sec = out.get(path[0])
+        if ab and sec is not None and path[1] in sec:
+            a, b = ab
+            sec[path[1]] = float(1 / (1 + math.exp(-(a + b * _logit(sec[path[1]])))))
+    out["calibrated"] = True

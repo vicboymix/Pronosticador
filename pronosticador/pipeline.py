@@ -1,0 +1,412 @@
+"""Tareas del pipeline: actualizar datos, pronosticar, evaluar, backtest y web."""
+from __future__ import annotations
+
+import csv
+import datetime as dt
+import json
+import logging
+import math
+from zoneinfo import ZoneInfo
+
+import numpy as np
+import pandas as pd
+
+from . import config, db, fdcouk, fdorg, names
+from .evaluation import (calibration_table, fit_calibration, match_metrics, result_dict, summarize,
+                         tune, walk_forward)
+from .forecast import LeagueModels, load_params, prepare
+
+log = logging.getLogger(__name__)
+FINISHED = {"FINISHED", "AWARDED"}
+DEAD = {"POSTPONED", "CANCELLED", "SUSPENDED"}
+
+
+def _utcnow() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def _iso(t: dt.datetime) -> str:
+    return t.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+# ------------------------------------------------------------------ datos
+
+_HIST: dict[str, pd.DataFrame] = {}
+
+
+def history(league: str, download: bool = True) -> pd.DataFrame:
+    """Histórico de la liga con la clave de árbitro (CSV en Premier; designaciones guardadas en LaLiga)."""
+    if league not in _HIST:
+        h = fdcouk.load_history(league, download=download)
+        if h.empty:
+            raise RuntimeError(f"Sin histórico para {league}")
+        _HIST[league] = h
+    h = prepare(_HIST[league])
+    h["ref_key"] = [names.referee_key(r, league) for r in h["referee"]]
+    with db.connect() as con:
+        rows = con.execute("SELECT season, home, away, referee FROM matches WHERE league=? AND referee IS NOT NULL",
+                           (league,)).fetchall()
+    stored = {(r["season"], r["home"], r["away"]): names.referee_key(r["referee"], league) for r in rows}
+    if stored:
+        keys = list(zip(h["season"], h["home"], h["away"]))
+        h["ref_key"] = [rk if rk else stored.get(k) for rk, k in zip(h["ref_key"], keys)]
+    return h
+
+
+def _load_referee_overrides() -> dict:
+    p = config.OVERRIDES_DIR / "referees.csv"
+    out = {}
+    if p.exists():
+        with p.open(encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                if row.get("home") and row.get("away") and row.get("referee"):
+                    out[(row["home"].strip(), row["away"].strip())] = row["referee"].strip()
+    return out
+
+
+def update() -> dict:
+    """Descarga datos y actualiza partidos, árbitros y resultados en SQLite."""
+    status = {"fdorg": bool(config.FDORG_TOKEN), "leagues": {}}
+    now = _iso(_utcnow())
+    ref_ovr = _load_referee_overrides()
+    with db.connect() as con:
+        for league, meta in config.LEAGUES.items():
+            h = history(league)
+            known = set(h["home"]) | set(h["away"])
+            n_up = 0
+            got_fdorg = False
+            if config.FDORG_TOKEN:
+                ms = fdorg.competition_matches(meta["fdorg"])
+                got_fdorg = bool(ms)
+                for m in ms:
+                    if not m["utc"]:
+                        continue
+                    kick = dt.datetime.fromisoformat(m["utc"].replace("Z", "+00:00"))
+                    season = config.season_start_year(kick.date())
+                    home = names.canonical_team(m["home_name"], m["home_short"], known)
+                    away = names.canonical_team(m["away_name"], m["away_short"], known)
+                    _upsert_match(con, league, season, m["matchday"], m["utc"], home, away,
+                                  m["home_id"], m["away_id"], m["status"], m["referee"], "football-data.org",
+                                  m["hg"], m["ag"], now)
+                    for tid in (m["home_id"], m["away_id"]):
+                        con.execute("INSERT OR REPLACE INTO team_games(fd_id, team_id, utc, comp) VALUES (?,?,?,?)",
+                                    (m["fd_id"], tid, m["utc"], league))
+                    n_up += 1
+            if not got_fdorg:
+                n_up += _fixtures_fallback(con, league, now)
+            # árbitros manuales (respaldo)
+            for (hm, aw), ref in ref_ovr.items():
+                con.execute("UPDATE matches SET referee=?, referee_source='manual', updated_at=? "
+                            "WHERE league=? AND home=? AND away=? AND season=?",
+                            (ref, now, league, hm, aw, config.season_start_year(dt.date.today())))
+            n_out = _update_outcomes(con, league, h, now)
+            status["leagues"][league] = {"matches_upserted": n_up, "outcomes": n_out,
+                                         "history_rows": int(len(h)),
+                                         "last_history_date": str(h["date"].max()),
+                                         "source": "football-data.org" if got_fdorg else "football-data.co.uk/fixtures"}
+        if config.FDORG_TOKEN:
+            for comp in config.EUROPE_COMPS:
+                for m in fdorg.competition_matches(comp):
+                    for tid in (m["home_id"], m["away_id"]):
+                        if tid and m["utc"]:
+                            con.execute("INSERT OR REPLACE INTO team_games(fd_id, team_id, utc, comp) VALUES (?,?,?,?)",
+                                        (m["fd_id"], tid, m["utc"], comp))
+    status["unmapped_teams"] = sorted(names.UNMAPPED)
+    return status
+
+
+def _upsert_match(con, league, season, matchday, utc, home, away, hid, aid, status, referee, src, hg, ag, now):
+    key = db.match_key(league, season, home, away)
+    cur = con.execute("SELECT referee, referee_source FROM matches WHERE match_key=?", (key,)).fetchone()
+    ref, ref_src = referee, (src if referee else None)
+    if cur is not None and cur["referee_source"] == "manual" and not referee:
+        ref, ref_src = cur["referee"], "manual"
+    elif cur is not None and not referee:
+        ref, ref_src = cur["referee"], cur["referee_source"]
+    con.execute("""INSERT INTO matches(match_key, league, season, matchday, kickoff_utc, home, away,
+                   home_fd_id, away_fd_id, status, referee, referee_source, hg, ag, updated_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                   ON CONFLICT(match_key) DO UPDATE SET matchday=excluded.matchday,
+                   kickoff_utc=excluded.kickoff_utc, home_fd_id=COALESCE(excluded.home_fd_id, home_fd_id),
+                   away_fd_id=COALESCE(excluded.away_fd_id, away_fd_id), status=excluded.status,
+                   referee=excluded.referee, referee_source=excluded.referee_source,
+                   hg=COALESCE(excluded.hg, hg), ag=COALESCE(excluded.ag, ag), updated_at=excluded.updated_at
+                   WHERE matches.matchday IS NOT excluded.matchday OR matches.kickoff_utc IS NOT excluded.kickoff_utc
+                   OR matches.status IS NOT excluded.status OR matches.referee IS NOT excluded.referee
+                   OR (excluded.hg IS NOT NULL AND matches.hg IS NOT excluded.hg)
+                   OR (excluded.ag IS NOT NULL AND matches.ag IS NOT excluded.ag)
+                   OR (excluded.home_fd_id IS NOT NULL AND matches.home_fd_id IS NOT excluded.home_fd_id)""",
+                (key, league, season, matchday, utc, home, away, hid, aid, status, ref, ref_src, hg, ag, now))
+
+
+def _fixtures_fallback(con, league, now) -> int:
+    """Sin clave de football-data.org: próximos partidos desde fixtures.csv."""
+    fx = fdcouk.load_fixtures()
+    if fx.empty:
+        return 0
+    fx = fx[fx["league"] == league]
+    n = 0
+    for r in fx.itertuples(index=False):
+        t = str(r.time) if isinstance(r.time, str) and ":" in str(r.time) else "15:00"
+        local = dt.datetime.combine(r.date, dt.time.fromisoformat(t[:5]), ZoneInfo("Europe/London"))
+        season = config.season_start_year(r.date)
+        _upsert_match(con, league, season, None, _iso(local), r.home, r.away, None, None, "SCHEDULED",
+                      r.referee if isinstance(r.referee, str) else None, "football-data.co.uk", None, None, now)
+        n += 1
+    return n
+
+
+def _update_outcomes(con, league, h, now) -> int:
+    n = 0
+    idx = {(r.season, r.home, r.away): r for r in h.itertuples(index=False)}
+    rows = con.execute("SELECT * FROM matches WHERE league=? AND kickoff_utc < ?", (league, now)).fetchall()
+    for m in rows:
+        r = idx.get((m["season"], m["home"], m["away"]))
+        if r is not None:
+            res = result_dict(r)
+            src = "football-data.co.uk"
+            # Premier: el árbitro real del CSV completa el histórico propio
+            if league == "E0" and isinstance(r.referee, str) and not m["referee"]:
+                con.execute("UPDATE matches SET referee=?, referee_source=? WHERE match_key=?",
+                            (r.referee, src, m["match_key"]))
+        elif m["hg"] is not None and m["status"] in FINISHED:
+            res = {"hg": m["hg"], "ag": m["ag"]}
+            src = "football-data.org"
+        else:
+            continue
+        cols = ["hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "c_h", "c_d", "c_a", "c_o25", "c_u25"]
+        old = con.execute("SELECT * FROM outcomes WHERE match_key=?", (m["match_key"],)).fetchone()
+        if old is not None and old["source"] == src and all(old[c] == res.get(c) for c in cols):
+            continue
+        con.execute(f"INSERT OR REPLACE INTO outcomes(match_key, {', '.join(cols)}, source, updated_at) "
+                    f"VALUES (?, {', '.join('?' * len(cols))}, ?, ?)",
+                    [m["match_key"]] + [res.get(c) for c in cols] + [src, now])
+        n += 1
+    return n
+
+
+# ------------------------------------------------------------------ pronósticos
+
+def load_calibration() -> dict:
+    if config.CALIBRATION_PATH.exists():
+        return json.loads(config.CALIBRATION_PATH.read_text())
+    return {}
+
+
+def _context(con, m, h: pd.DataFrame, kick: dt.datetime) -> dict:
+    ctx = {"derby": frozenset((m["home"], m["away"])) in config.DERBIES}
+    for side, tid, team in (("home", m["home_fd_id"], m["home"]), ("away", m["away_fd_id"], m["away"])):
+        last, euro_near = None, False
+        if tid:
+            rows = con.execute("SELECT utc, comp FROM team_games WHERE team_id=?", (tid,)).fetchall()
+            for r in rows:
+                t = dt.datetime.fromisoformat(r["utc"].replace("Z", "+00:00"))
+                delta = (t - kick).total_seconds() / 86400
+                if delta < -0.25 and (last is None or t > last):
+                    last = t
+                if r["comp"] in config.EUROPE_COMPS and -4 <= delta <= 4 and abs(delta) > 0.25:
+                    euro_near = True
+        if last is None:
+            past = h[(h["home"] == team) | (h["away"] == team)]
+            past = past[pd.to_datetime(past["date"]) < pd.Timestamp(kick.date())]
+            if len(past):
+                last = dt.datetime.combine(pd.to_datetime(past["date"].max()).date(), dt.time(18),
+                                           tzinfo=dt.timezone.utc)
+        ctx[f"rest_{side}"] = round((kick - last).total_seconds() / 86400) if last else None
+        ctx[f"europe_{side}"] = euro_near
+    return ctx
+
+
+def predict() -> dict:
+    now = _utcnow()
+    horizon = _iso(now + dt.timedelta(days=config.HORIZON_DAYS))
+    calib_all = load_calibration()
+    out = {}
+    with db.connect() as con:
+        for league in config.LEAGUES:
+            h = history(league, download=False)
+            lm = LeagueModels(h, now.date())
+            ups = con.execute("SELECT * FROM matches WHERE league=? AND kickoff_utc > ? AND kickoff_utc <= ? "
+                              "AND (status IS NULL OR status NOT IN ('FINISHED','AWARDED','POSTPONED','CANCELLED',"
+                              "'SUSPENDED','IN_PLAY','PAUSED')) ORDER BY kickoff_utc",
+                              (league, _iso(now), horizon)).fetchall()
+            version = f"{config.MODEL_VERSION}+{now.date().isoformat()}"
+            n_new = 0
+            for m in ups:
+                ref = names.referee_key(m["referee"], league)
+                pay = lm.forecast(m["home"], m["away"], ref, calib_all.get(league))
+                kick = dt.datetime.fromisoformat(m["kickoff_utc"].replace("Z", "+00:00"))
+                pay["context"] = _context(con, m, h, kick)
+                pay["referee_name"] = m["referee"]
+                pay["generated_at"] = _iso(now)
+                pay["model_version"] = version
+                n_new += db.add_prediction(con, m["match_key"], m["kickoff_utc"], version, m["referee"], pay)
+            out[league] = {"upcoming": len(ups), "new_versions": n_new}
+    return out
+
+
+# ------------------------------------------------------------------ evaluación
+
+def evaluate() -> dict:
+    now = _iso(_utcnow())
+    n = 0
+    with db.connect() as con:
+        rows = con.execute("SELECT m.match_key, m.kickoff_utc, o.* FROM matches m JOIN outcomes o "
+                           "USING(match_key) WHERE m.kickoff_utc < ?", (now,)).fetchall()
+        for r in rows:
+            p = db.latest_prediction(con, r["match_key"], before=r["kickoff_utc"])
+            if p is None:
+                continue
+            res = {k: r[k] for k in r.keys()}
+            met = match_metrics(json.loads(p["payload"]), res)
+            complete = int(r["source"] == "football-data.co.uk")
+            old = con.execute("SELECT prediction_id, metrics, complete FROM evaluations WHERE match_key=?",
+                              (r["match_key"],)).fetchone()
+            if old is not None and old["prediction_id"] == p["id"] and old["complete"] == complete \
+                    and json.loads(old["metrics"]) == json.loads(json.dumps(met)):
+                continue
+            con.execute("INSERT OR REPLACE INTO evaluations(match_key, prediction_id, metrics, complete, evaluated_at)"
+                        " VALUES (?,?,?,?,?)", (r["match_key"], p["id"], json.dumps(met), complete, now))
+            n += 1
+    return {"evaluated": n}
+
+
+def backtest(do_tune: bool = False, n_seasons: int = 3) -> dict:
+    """Backtest semanal sin mirar el futuro; recalibra y guarda resumen."""
+    today = dt.date.today()
+    cur = config.season_start_year(today)
+    seasons = list(range(cur - n_seasons, cur + 1))
+    hists = {lg: history(lg, download=True) for lg in config.LEAGUES}
+    params_file = json.loads(config.PARAMS_PATH.read_text()) if config.PARAMS_PATH.exists() else {}
+    if do_tune:
+        t = tune(hists, [cur - 2, cur - 1])
+        params_file = t
+        config.PARAMS_PATH.write_text(json.dumps(t, indent=1))
+    params = load_params()
+    summary = {"seasons": seasons, "params": params, "generated_at": _iso(_utcnow()), "leagues": {}}
+    calib_out = {}
+    with db.connect() as con:
+        for lg, h in hists.items():
+            recs = walk_forward(h, seasons, params)
+            rows, records = [], []
+            for r, pay in recs:
+                res = result_dict(r)
+                rows.append(match_metrics(pay, res))
+                records.append((pay, res))
+            calib_out[lg] = fit_calibration(records)
+            by_season = {}
+            for s in seasons:
+                sel = [m for (r, _), m in zip(recs, rows) if int(r.season) == s]
+                by_season[config.season_label(s)] = summarize(sel)
+            p_o = [pay["goals"]["over_2.5"] for pay, _ in records]
+            y_o = [int(res["hg"] + res["ag"] > 2.5) for _, res in records]
+            p_h = [pay["goals"]["p_home"] for pay, _ in records]
+            y_h = [int(res["hg"] > res["ag"]) for _, res in records]
+            cal = {"home_win": calibration_table(p_h, y_h), "over_2.5": calibration_table(p_o, y_o)}
+            ck = [(pay["cards"]["over_4.5"], int(res["hk"] + res["ak"] > 4.5)) for pay, res in records
+                  if "cards" in pay and res.get("hk") is not None]
+            cc = [(pay["corners"]["over_9.5"], int(res["hc"] + res["ac"] > 9.5)) for pay, res in records
+                  if "corners" in pay and res.get("hc") is not None]
+            if ck:
+                cal["cards_over_4.5"] = calibration_table(*zip(*ck))
+            if cc:
+                cal["corners_over_9.5"] = calibration_table(*zip(*cc))
+            summary["leagues"][lg] = {"overall": summarize(rows), "by_season": by_season, "calibration": cal,
+                                      "calibration_params": calib_out[lg]}
+    config.CALIBRATION_PATH.write_text(json.dumps(calib_out, indent=1))
+    (config.DATA_DIR / "backtest_summary.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False))
+    return {lg: v["overall"].get("n") for lg, v in summary["leagues"].items()}
+
+
+def _slim(pay: dict) -> dict:
+    g = pay["goals"]
+    out = {"goals": {k: g[k] for k in ("p_home", "p_draw", "p_away", "over_2.5", "btts", "xg_home", "xg_away")}}
+    for k in ("corners", "cards"):
+        if k in pay:
+            out[k] = {kk: pay[k][kk] for kk in ("mean", "over_9.5", "over_4.5") if kk in pay[k]}
+    if "red" in pay:
+        out["red"] = pay["red"]
+    return out
+
+
+# ------------------------------------------------------------------ web
+
+def _r(x, n=3):
+    if x is None or (isinstance(x, float) and math.isnan(x)):
+        return None
+    return round(float(x), n)
+
+
+def build_site(status: dict | None = None) -> None:
+    config.SITE_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    now = _utcnow()
+    with db.connect() as con:
+        ups = con.execute("SELECT * FROM matches WHERE kickoff_utc > ? AND kickoff_utc <= ? "
+                          "AND (status IS NULL OR status NOT IN ('FINISHED','AWARDED','POSTPONED','CANCELLED')) "
+                          "ORDER BY kickoff_utc",
+                          (_iso(now - dt.timedelta(hours=3)), _iso(now + dt.timedelta(days=config.HORIZON_DAYS)))
+                          ).fetchall()
+        upcoming = []
+        for m in ups:
+            p = db.latest_prediction(con, m["match_key"])
+            if p is None:
+                continue
+            pay = json.loads(p["payload"])
+            n_versions = con.execute("SELECT COUNT(*) FROM predictions WHERE match_key=?", (m["match_key"],)).fetchone()[0]
+            upcoming.append({"key": m["match_key"], "league": m["league"], "kickoff": m["kickoff_utc"],
+                             "matchday": m["matchday"], "home": m["home"], "away": m["away"],
+                             "referee": m["referee"], "versions": n_versions,
+                             "frozen_at": p["created_at"], "prediction": _round_tree(pay)})
+        hist_rows = con.execute(
+            "SELECT e.*, m.league, m.kickoff_utc, m.home, m.away, m.referee, p.payload, p.created_at AS pred_at, "
+            "o.hg, o.ag, o.hc, o.ac, o.hk, o.ak, o.hr, o.ar FROM evaluations e "
+            "JOIN matches m USING(match_key) JOIN predictions p ON p.id=e.prediction_id "
+            "JOIN outcomes o USING(match_key) ORDER BY m.kickoff_utc DESC").fetchall()
+        history_out, per_league = [], {}
+        for r in hist_rows:
+            met = json.loads(r["metrics"])
+            pay = json.loads(r["payload"])
+            per_league.setdefault(r["league"], []).append(met)
+            if len(history_out) < 300:
+                history_out.append({
+                    "key": r["match_key"], "league": r["league"], "kickoff": r["kickoff_utc"],
+                    "home": r["home"], "away": r["away"], "referee": r["referee"], "predicted_at": r["pred_at"],
+                    "result": {k: r[k] for k in ("hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar")},
+                    "prediction": _round_tree(_slim(pay) | {"top_score": pay["goals"]["top_scores"][0]["score"],
+                                                             "confidence": pay.get("confidence", {}).get("level")}),
+                    "metrics": _round_tree(met)})
+        live = {lg: summarize(v) for lg, v in per_league.items()}
+        live["ALL"] = summarize([m for v in per_league.values() for m in v])
+        n_preds = con.execute("SELECT COUNT(*) FROM predictions").fetchone()[0]
+    bt = {}
+    p = config.DATA_DIR / "backtest_summary.json"
+    if p.exists():
+        bt = json.loads(p.read_text())
+    leagues = {k: {"name": v["name"], "flag": v["flag"]} for k, v in config.LEAGUES.items()}
+    _dump("upcoming.json", {"generated_at": _iso(now), "leagues": leagues, "matches": upcoming})
+    _dump("history.json", {"generated_at": _iso(now), "leagues": leagues, "matches": history_out})
+    _dump("metrics.json", {"generated_at": _iso(now), "leagues": leagues, "live": _round_tree(live),
+                           "backtest": _round_tree(bt), "predictions_stored": n_preds})
+    st_path = config.SITE_DATA_DIR / "status.json"
+    st = json.loads(st_path.read_text()) if st_path.exists() else {}
+    st.update({"last_run": _iso(now), "model_version": config.MODEL_VERSION,
+               "fdorg_key": bool(config.FDORG_TOKEN)})
+    if status:
+        st["update"] = status
+    _dump("status.json", st)
+
+
+def _round_tree(x):
+    if isinstance(x, dict):
+        return {k: _round_tree(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [_round_tree(v) for v in x]
+    if isinstance(x, (float, np.floating)):
+        return _r(x, 4)
+    if isinstance(x, np.integer):
+        return int(x)
+    return x
+
+
+def _dump(name: str, obj) -> None:
+    (config.SITE_DATA_DIR / name).write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")))

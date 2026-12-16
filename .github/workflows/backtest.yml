@@ -1,0 +1,45 @@
+name: Backtest y recalibración
+
+on:
+  schedule:
+    - cron: "41 5 * * 1"        # lunes 05:41 UTC
+  workflow_dispatch:
+    inputs:
+      tune:
+        description: "Reajustar hiperparámetros (decaimiento y peso de tiros)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pipeline
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: raw-${{ github.run_id }}
+          restore-keys: raw-
+      - run: pip install -r requirements.txt
+      - name: Backtest
+        run: python -m pronosticador ${{ inputs.tune && 'tune' || 'backtest' }}
+      - name: Guardar resultados
+        run: |
+          git config user.name "pronosticador-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/*.json data/pronosticador.sql docs/data
+          git diff --cached --quiet && exit 0
+          git commit -m "Backtest y calibración $(date -u +%Y-%m-%d)"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done

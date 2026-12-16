@@ -1,0 +1,44 @@
+name: Pronósticos
+
+on:
+  schedule:
+    - cron: "23 */3 * * *"      # cada 3 horas (UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pipeline
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Caché de datos de terceros (no se publican)
+        uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: raw-${{ github.run_id }}
+          restore-keys: raw-
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q tests
+      - name: Actualizar, evaluar y pronosticar
+        env:
+          FOOTBALL_DATA_ORG_TOKEN: ${{ secrets.FOOTBALL_DATA_ORG_TOKEN }}
+        run: python -m pronosticador all
+      - name: Guardar resultados
+        run: |
+          git config user.name "pronosticador-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/pronosticador.sql docs/data
+          git diff --cached --quiet && exit 0
+          git commit -m "Pronósticos $(date -u +%Y-%m-%dT%H:%MZ)"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
