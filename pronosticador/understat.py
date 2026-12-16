@@ -34,6 +34,7 @@ def _fetch_season(slug: str, season: int) -> list | None:
     headers = {**UA, "X-Requested-With": "XMLHttpRequest", "Referer": f"{BASE}/league/{slug}/{season}"}
     try:
         r = requests.get(f"{BASE}/getLeagueData/{slug}/{season}", headers=headers, timeout=30)
+        log.info("Understat JSON %s %s: HTTP %s, %r", slug, season, r.status_code, r.text[:120])
         if r.ok and r.text.strip().startswith("{"):
             data = r.json()
             if isinstance(data.get("dates"), list):
@@ -43,7 +44,10 @@ def _fetch_season(slug: str, season: int) -> list | None:
     try:
         r = requests.get(f"{BASE}/league/{slug}/{season}", headers=UA, timeout=30)
         r.raise_for_status()
-        return parse_html(r.text)
+        ev = parse_html(r.text)
+        if ev is None:
+            log.warning("Understat %s %s: página sin datos reconocibles (%d bytes)", slug, season, len(r.text))
+        return ev
     except Exception as e:  # noqa: BLE001
         log.warning("Understat no disponible para %s %s: %s", slug, season, e)
         return None
@@ -116,6 +120,7 @@ def attach(h: pd.DataFrame, league: str) -> pd.DataFrame:
         log.warning("Understat ignorado: %s", e)
         return h
     if xf.empty:
+        log.warning("Understat %s: sin datos, se usan tiros a puerta", league)
         return h
     xf = xf.drop_duplicates(["season", "home", "away"], keep="last")
     m = h[["season", "home", "away"]].merge(xf[["season", "home", "away", "hxg", "axg"]],
