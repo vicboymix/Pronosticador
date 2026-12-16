@@ -31,28 +31,28 @@ def _cache_path(slug: str, season: int):
 
 def _fetch_season(slug: str, season: int) -> list | None:
     """Devuelve la lista de partidos ('dates') de una temporada."""
-    headers = {**UA, "X-Requested-With": "XMLHttpRequest", "Referer": f"{BASE}/league/{slug}/{season}"}
+    page = f"{BASE}/league/{slug}/{season}"
+    sess = requests.Session()
+    sess.headers.update(UA)
     try:
-        r = requests.get(f"{BASE}/getLeagueData/{slug}/{season}", headers=headers, timeout=30)
-        log.info("Understat JSON %s %s: HTTP %s, %r", slug, season, r.status_code, r.text[:120])
-        if r.ok and r.text.strip().startswith("{"):
-            data = r.json()
-            if isinstance(data.get("dates"), list):
-                return data["dates"]
-    except Exception as e:  # noqa: BLE001
-        log.info("Understat JSON no disponible (%s), pruebo la página", e)
-    try:
-        r = requests.get(f"{BASE}/league/{slug}/{season}", headers=UA, timeout=30)
+        r = sess.get(page, timeout=30)
         r.raise_for_status()
         ev = parse_html(r.text)
-        if ev is None:
-            log.warning("Understat %s %s: página sin datos reconocibles (%d bytes). Pistas: %s", slug, season,
-                        len(r.text), re.findall(r"(src=\"[^\"]+\"|JSON\.parse|getLeague\w*|var \w+Data|captcha|cloudflare|"
-                                                r"<title>[^<]*|/main/\w+|fetch\([^)]{0,80})", r.text)[:25])
-        return ev
+        if ev:
+            return ev
+        headers = {"X-Requested-With": "XMLHttpRequest", "Referer": page, "Accept": "application/json, */*"}
+        j = sess.get(f"{BASE}/getLeagueData/{slug}/{season}", headers=headers, timeout=30)
+        txt = j.text.strip()
+        if j.ok and txt.startswith("{"):
+            data = j.json()
+            if isinstance(data.get("dates"), list):
+                return data["dates"]
+        log.warning("Understat %s %s sin datos: HTTP %s, %d bytes. Pistas: %s", slug, season, j.status_code,
+                    len(txt), re.findall(r"(<script[^>]*>|getLeague\w*|/\w+/get\w+|\$\.(?:ajax|get|post)\([^)]{0,80}|"
+                                         r"fetch\([^)]{0,80})", r.text)[:30])
     except Exception as e:  # noqa: BLE001
         log.warning("Understat no disponible para %s %s: %s", slug, season, e)
-        return None
+    return None
 
 
 def parse_html(html: str) -> list | None:
