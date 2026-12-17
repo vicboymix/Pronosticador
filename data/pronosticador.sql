@@ -1050,6 +1050,11 @@ INSERT INTO "matches" VALUES('CL-2026-Viking-PSV Eindhoven','CL',2026,7,'2027-01
 INSERT INTO "matches" VALUES('CL-2026-Man City-Sp Lisbon','CL',2026,8,'2027-01-27T20:00:00Z','Man City','Sp Lisbon',65,498,'TIMED',NULL,NULL,NULL,NULL,'2026-12-17T04:26:10Z','LEAGUE_STAGE');
 INSERT INTO "matches" VALUES('CL-2026-Paris SG-Galatasaray','CL',2026,8,'2027-01-27T20:00:00Z','Paris SG','Galatasaray',524,610,'TIMED',NULL,NULL,NULL,NULL,'2026-12-17T04:26:10Z','LEAGUE_STAGE');
 INSERT INTO "matches" VALUES('CL-2026-PSV Eindhoven-Stuttgart','CL',2026,8,'2027-01-27T20:00:00Z','PSV Eindhoven','Stuttgart',674,10,'TIMED',NULL,NULL,NULL,NULL,'2026-12-17T04:26:10Z','LEAGUE_STAGE');
+CREATE TABLE odds (
+    match_key TEXT, market TEXT, selection TEXT, line REAL,
+    best REAL, best_book TEXT, avg REAL, pinnacle REAL, n_books INTEGER, source TEXT, taken_at TEXT,
+    PRIMARY KEY (match_key, market, selection, line)
+);
 CREATE TABLE other_games (
     team TEXT, utc TEXT, comp TEXT,
     PRIMARY KEY (team, utc, comp)
@@ -3661,6 +3666,11 @@ INSERT INTO "team_index" VALUES(7509,NULL,'Sl. Bratislava','ŠK Slovan Bratislav
 INSERT INTO "team_index" VALUES(7822,'P1','Alverca','FC Alverca');
 INSERT INTO "team_index" VALUES(9136,'P1','Estrela','CF Estrela da Amadora');
 INSERT INTO "team_index" VALUES(10233,NULL,'Sabah FK','Sabah FK');
+CREATE TABLE value_picks (
+    match_key TEXT, market TEXT, selection TEXT, line REAL,
+    price REAL, book TEXT, p REAL, p_model REAL, edge REAL, vs_avg REAL, kickoff_utc TEXT, created_at TEXT,
+    PRIMARY KEY (match_key, market, selection, line)
+);
 CREATE INDEX ix_pred_match ON predictions(match_key, created_at);
 CREATE TRIGGER predictions_no_update BEFORE UPDATE ON predictions
 BEGIN SELECT RAISE(ABORT, 'los pronosticos son inmutables'); END;
