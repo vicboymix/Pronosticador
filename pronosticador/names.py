@@ -63,7 +63,7 @@ ALIASES = {
     "club brugge": "Club Brugge", "club brugge kv": "Club Brugge", "royale union saint gilloise": "St. Gilloise",
     "union saint gilloise": "St. Gilloise", "galatasaray": "Galatasaray", "fenerbahce": "Fenerbahce",
     "celtic": "Celtic", "rangers": "Rangers", "olympiakos": "Olympiakos", "olympiacos": "Olympiakos",
-    "olympiacos piraeus": "Olympiakos", "paok": "PAOK", "panathinaikos": "Panathinaikos",
+    "olympiacos piraeus": "Olympiakos", "paok": "PAOK", "pae aek": "AEK", "aek athens": "AEK", "aek": "AEK", "panathinaikos": "Panathinaikos",
     # Premier
     "athletic club": "Ath Bilbao", "atletico madrid": "Ath Madrid", "celta vigo": "Celta",
     "sd huesca": "Huesca", "deportivo alaves": "Alaves", "real valladolid": "Valladolid",
