@@ -12,7 +12,7 @@ from . import db, pipeline
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="pronosticador")
     ap.add_argument("task", nargs="?", default="all",
-                    choices=["all", "update", "predict", "evaluate", "backtest", "tune", "site"])
+                    choices=["all", "update", "predict", "evaluate", "backtest", "tune", "site", "rivales"])
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     log = logging.getLogger("pronosticador")
@@ -23,6 +23,10 @@ def main(argv=None) -> int:
         log.info("update: %s", json.dumps(status, ensure_ascii=False))
     if args.task in ("all", "evaluate"):
         log.info("evaluate: %s", pipeline.evaluate())
+    if args.task == "rivales":
+        from . import rival_study
+        rival_study.run()
+        return 0
     if args.task in ("backtest", "tune"):
         log.info("backtest: %s", pipeline.backtest(do_tune=args.task == "tune"))
     if args.task in ("all", "predict"):
