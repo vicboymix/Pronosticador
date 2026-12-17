@@ -146,7 +146,8 @@ def calibration_table(probs, ys, bins=10) -> list[dict]:
 
 def result_dict(row) -> dict:
     keys = ["hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst", "ast", "hthg", "htag",
-            "hxg", "axg", "c_h", "c_d", "c_a", "c_o25", "c_u25"]
+            "hxg", "axg", "c_h", "c_d", "c_a", "c_o25", "c_u25",
+            "m_h", "m_d", "m_a", "m_o25", "m_u25", "o_h", "o_d", "o_a", "a_o25", "a_u25"]
     out = {}
     for k in keys:
         v = row.get(k) if isinstance(row, dict) else getattr(row, k, None)
@@ -155,7 +156,7 @@ def result_dict(row) -> dict:
         if v is not None and k in ("hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst", "ast",
                                    "hthg", "htag"):
             v = int(v)
-        out[k] = v if v is None else (float(v) if k.startswith("c_") or k.endswith("xg") else v)
+        out[k] = v if v is None else (float(v) if k[:2] in ("c_", "m_", "o_", "a_") or k.endswith("xg") else v)
     return out
 
 

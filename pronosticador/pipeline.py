@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from . import champions, config, db, fdcouk, fdorg, fpl, highlightly, names, othercomps, understat
+from . import champions, config, db, value, fdcouk, fdorg, fpl, highlightly, names, othercomps, understat
 from .evaluation import (calibration_table, fit_calibration, match_metrics, result_dict, summarize,
                          tune, walk_forward)
 from .forecast import LeagueModels, fingerprint, load_params, prepare
@@ -451,6 +451,18 @@ def backtest(do_tune: bool = False, n_seasons: int = 3) -> dict:
                 rows.append(match_metrics(pay, res))
                 records.append((pay, res))
             calib_out[lg] = fit_calibration(records)
+            # Valor: apuestas que el modelo habría marcado con la mejor cuota disponible antes del partido
+            vb = []
+            for pay, res in records:
+                for o in value.evaluate(pay, value.offers_from_row(res)):
+                    if o["value"]:
+                        w = value.won(o["market"], o["selection"], o["line"], res)
+                        if w is not None:
+                            vb.append({**o, "won": w})
+            buckets = {"5-10%": (0.05, 0.10), "10-20%": (0.10, 0.20), "20%+": (0.20, 99)}
+            val = {"all": value.settle(vb),
+                   "by_edge": {k: value.settle([b for b in vb if lo <= b["edge"] < hi]) for k, (lo, hi) in buckets.items()},
+                   "by_market": {m: value.settle([b for b in vb if b["market"] == m]) for m in ("1x2", "totals")}}
             by_season = {}
             for s in seasons:
                 sel = [m for (r, _), m in zip(recs, rows) if int(r.season) == s]
@@ -469,7 +481,7 @@ def backtest(do_tune: bool = False, n_seasons: int = 3) -> dict:
             if cc:
                 cal["corners_over_9.5"] = calibration_table(*zip(*cc))
             summary["leagues"][lg] = {"overall": summarize(rows), "by_season": by_season, "calibration": cal,
-                                      "calibration_params": calib_out[lg]}
+                                      "calibration_params": calib_out[lg], "value": val}
     config.CALIBRATION_PATH.write_text(json.dumps(calib_out, indent=1))
     (config.DATA_DIR / "backtest_summary.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False))
     return {lg: v["overall"].get("n") for lg, v in summary["leagues"].items()}

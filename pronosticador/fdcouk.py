@@ -122,6 +122,14 @@ def parse_csv(path: Path, div: str, season_year: int | None = None, fixtures: bo
     out["c_a"] = first("AvgCA", "PSCA", "B365CA").values
     out["c_o25"] = first("AvgC>2.5", "PC>2.5", "B365C>2.5").values
     out["c_u25"] = first("AvgC<2.5", "PC<2.5", "B365C<2.5").values
+    # Mejor cuota del mercado y media antes del partido (momento de recogida de football-data.co.uk)
+    out["m_h"] = first("MaxH", "BbMxH").values
+    out["m_d"] = first("MaxD", "BbMxD").values
+    out["m_a"] = first("MaxA", "BbMxA").values
+    out["m_o25"] = first("Max>2.5", "BbMx>2.5").values
+    out["m_u25"] = first("Max<2.5", "BbMx<2.5").values
+    out["a_o25"] = first("Avg>2.5", "BbAv>2.5").values
+    out["a_u25"] = first("Avg<2.5", "BbAv<2.5").values
     # Cuotas de apertura (para fixtures futuros)
     out["o_h"] = first("AvgH", "PSH", "B365H").values
     out["o_d"] = first("AvgD", "PSD", "B365D").values
