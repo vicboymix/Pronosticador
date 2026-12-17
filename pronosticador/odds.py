@@ -144,7 +144,7 @@ def sync(con) -> dict:
         known = {r[0] for r in con.execute("SELECT home FROM matches WHERE league=? UNION "
                                            "SELECT away FROM matches WHERE league=?", (league, league))}
         for prov in PROVIDERS:
-            sk = f"v2:{prov.name}:{league}"
+            sk = f"v3:{prov.name}:{league}"
             if prov.name == "The Odds API" and now - state.get(sk, 0) < REFRESH_HOURS * 3600:
                 stats[league] = "reciente"
                 break

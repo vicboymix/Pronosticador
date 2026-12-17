@@ -36,7 +36,7 @@ ALIASES = {
     "villarreal": "Villarreal", "elche": "Elche", "las palmas": "Las Palmas",
     "leganes": "Leganes", "real valladolid": "Valladolid", "valladolid": "Valladolid",
     "cadiz": "Cadiz", "granada": "Granada", "almeria": "Almeria", "eibar": "Eibar",
-    "racing santander": "Santander", "racing de santander": "Santander", "real racing club": "Santander", "racing": "Santander",
+    "racing santander": "Santander", "racing de santander": "Santander", "real racing club": "Santander", "real racing santander": "Santander", "racing": "Santander",
     "deportivo coruna": "La Coruna", "deportivo": "La Coruna",
     "sporting gijon": "Sp Gijon", "real sporting gijon": "Sp Gijon",
     "real zaragoza": "Zaragoza", "malaga": "Malaga", "huesca": "Huesca", "cordoba": "Cordoba",
