@@ -28,16 +28,47 @@ COMPS = {
 EUROPEAN = {"uefa.europa", "uefa.europa.conf"}
 
 
+def _get(slug: str, dates: str) -> dict | None:
+    r = requests.get(URL.format(slug=slug), params={"dates": dates},
+                     headers={"User-Agent": "Mozilla/5.0 (pronosticador personal)"}, timeout=30)
+    if r.status_code == 400:
+        return None
+    r.raise_for_status()
+    return r.json()
+
+
 def fetch(slug: str, start: dt.date, end: dt.date) -> list[dict] | None:
+    """Pide el calendario por tramos de una semana; si el tramo no se acepta, día a día."""
+    out, ok = [], False
+    d = start
     try:
-        r = requests.get(URL.format(slug=slug), params={"dates": f"{start:%Y%m%d}-{end:%Y%m%d}", "limit": 400},
-                         headers={"User-Agent": "pronosticador-personal/1.0"}, timeout=30)
-        r.raise_for_status()
-        data = r.json()
+        while d <= end:
+            e = min(d + dt.timedelta(days=6), end)
+            data = _get(slug, f"{d:%Y%m%d}-{e:%Y%m%d}")
+            if data is None:
+                for k in range((e - d).days + 1):
+                    day = d + dt.timedelta(days=k)
+                    dd = _get(slug, f"{day:%Y%m%d}")
+                    if dd is not None:
+                        ok = True
+                        out += parse(dd)
+            else:
+                ok = True
+                out += parse(data)
+            d = e + dt.timedelta(days=1)
     except Exception as e:  # noqa: BLE001
         log.warning("Calendario %s no disponible: %s", slug, e)
+        return out if ok else None
+    if not ok:
+        log.warning("Calendario %s: ninguna petición aceptada", slug)
         return None
-    return parse(data)
+    seen, uniq = set(), []
+    for ev in out:
+        k = (ev["utc"], ev["home"], ev["away"])
+        if k not in seen:
+            seen.add(k)
+            uniq.append(ev)
+    return uniq
 
 
 def parse(data: dict) -> list[dict]:
