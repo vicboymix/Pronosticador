@@ -204,8 +204,8 @@ def _update_champions(con, cl: list[dict], now: str) -> dict:
                         f"VALUES (?, {', '.join('?' * len(cols))}, ?, ?)",
                         [key] + [res.get(c) for c in cols] + [src, now])
             n_out += 1
-    unk = con.execute("SELECT COUNT(*) FROM team_index t JOIN team_games g ON g.team_id=t.fd_id "
-                      "WHERE g.comp='CL' AND t.div IS NULL").fetchone()[0]
+    unk = [r[0] for r in con.execute("SELECT DISTINCT t.fd_name FROM team_index t JOIN team_games g ON "
+                                     "g.team_id=t.fd_id WHERE g.comp='CL' AND t.div IS NULL").fetchall()]
     return {"matches": n, "outcomes": n_out, "teams_without_league_data": unk}
 
 
