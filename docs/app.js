@@ -38,12 +38,38 @@ function oddsTable(m) {
     <p class="muted">Prob. = nuestra probabilidad (mezcla del modelo y del mercado). Justa = cuota que correspondería a esa probabilidad. Sobre media = cuánto paga la mejor casa por encima de la media de casas. Valor = prob. × mejor cuota − 1; en verde si es ≥ 5 %. ${src}</p>`;
 }
 
+const DIVS = { SP1: "LaLiga", E0: "Premier", D1: "Bundesliga", I1: "Serie A", F1: "Ligue 1", N1: "Eredivisie",
+  P1: "Liga Portugal", B1: "Bélgica", T1: "Turquía", SC0: "Escocia", G1: "Grecia" };
+const team = (t) => (S.data.strength?.teams || {})[t];
+const rankTxt = (s, cup) => `${s.rank}º${cup ? " en " + (DIVS[s.div] || s.div) : ""}`;
+
+function strengthTags(m) {
+  const h = team(m.home), a = team(m.away), cup = m.league === "CL", tags = [];
+  if (h || a) tags.push(`Nivel según el modelo: ${esc(m.home)} ${h ? rankTxt(h, cup) : "–"} · ${esc(m.away)} ${a ? rankTxt(a, cup) : "–"}`);
+  const d = (s) => (s && s.difficulty ? s.difficulty : "–");
+  if ((h && h.difficulty) || (a && a.difficulty)) tags.push(`Dificultad de los últimos 5 rivales: local ${d(h)} · visitante ${d(a)}`);
+  return tags;
+}
+
+function recentTable(m) {
+  const rows = [m.home, m.away].map((t) => {
+    const s = team(t);
+    if (!s || !s.recent?.length) return "";
+    const games = s.recent.slice().reverse().map((g) => `<tr><td>${esc(g.home ? "vs " : "en ")}${esc(g.opp)} <span class="muted">${g.opp_rank ? g.opp_rank + "º" : ""}</span></td>
+      <td class="n">${g.score ?? "–"}</td><td class="n"><span class="res ${g.res || ""}">${g.res || ""}</span></td></tr>`).join("");
+    return `<tr><th colspan="3">${esc(t)} · ${rankTxt(s, true)} de ${s.n} · rivales de media ${num(s.avg_opp_rank)}º (dificultad ${s.difficulty || "–"})</th></tr>${games}`;
+  }).join("");
+  return rows ? `<h3>Últimos rivales y su nivel</h3><table>${rows}</table>
+    <p class="muted">La posición es según la fuerza que calcula el modelo (ataque y defensa), no la clasificación. El modelo ya ajusta cada resultado según el nivel del rival: ganar al líder cuenta más que ganar al colista.</p>` : "";
+}
+
 function card(m) {
   const p = m.prediction, g = p.goals, c = p.corners, k = p.cards, ctx = p.context || {};
   const fh = p.first_half, sh = p.shots, st = p.sot, sv = p.saves, ab = p.absences;
   const conf = p.confidence || {};
   const tags = [];
   if (ctx.derby) tags.push("Derbi");
+  tags.push(...strengthTags(m));
   const restTag = (who, d, comp, f) => `Descanso ${who}: ${d} d${comp ? " (viene de " + comp + ")" : ""}${f && f < 1 ? " · ataque −" + Math.round((1 - f) * 100) + "%" : ""}`;
   if (ctx.rest_home != null && ctx.rest_home < 60) tags.push(restTag("local", ctx.rest_home, ctx.last_comp_home, ctx.fatigue_home));
   if (ctx.rest_away != null && ctx.rest_away < 60) tags.push(restTag("visitante", ctx.rest_away, ctx.last_comp_away, ctx.fatigue_away));
@@ -89,6 +115,7 @@ function card(m) {
     <div class="tags"><span class="tag">${ref}</span>${tags.map((t) => `<span class="tag">${t}</span>`).join("")}</div>
     <details><summary>Más detalle</summary>
       ${oddsTable(m)}
+      ${recentTable(m)}
       <h3>Marcadores</h3><table>${top}</table>
       <h3>Goles</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(g, ["0.5", "1.5", "2.5", "3.5", "4.5"])}</table>
       ${fh ? `<h3>Goles en la 1ª parte${perTeam(fh)}</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(fh, ["0.5", "1.5", "2.5"])}</table>` : ""}
@@ -258,8 +285,8 @@ async function main() {
     document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("active", x === b));
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === b.dataset.tab));
   }));
-  const [upcoming, history, metrics, status] = await Promise.all(["upcoming", "history", "metrics", "status"].map(load));
-  S.data = { upcoming, history, metrics, status };
+  const [upcoming, history, metrics, status, strength] = await Promise.all(["upcoming", "history", "metrics", "status", "strength"].map(load));
+  S.data = { upcoming, history, metrics, status, strength };
   const sel = document.getElementById("league");
   for (const [code, l] of Object.entries(upcoming?.leagues || {})) {
     sel.insertAdjacentHTML("beforeend", `<option value="${code}">${l.flag} ${l.name}</option>`);

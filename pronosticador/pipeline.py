@@ -343,10 +343,12 @@ def predict() -> dict:
     horizon = _iso(now + dt.timedelta(days=config.HORIZON_DAYS))
     calib_all = load_calibration()
     out = {}
+    strength_models = {}
     with db.connect() as con:
         for league in config.LEAGUES:
             h = history(league, download=False)
             lm = LeagueModels(h, now.date())
+            strength_models[league] = (lm, h)
             ups = con.execute("SELECT * FROM matches WHERE league=? AND kickoff_utc > ? AND kickoff_utc <= ? "
                               "AND (status IS NULL OR status NOT IN ('FINISHED','AWARDED','POSTPONED','CANCELLED',"
                               "'SUSPENDED','IN_PLAY','PAUSED')) ORDER BY kickoff_utc",
@@ -388,6 +390,9 @@ def predict() -> dict:
                           (_iso(now), horizon)).fetchall()
         if ups:
             cm = champions.ChampionsModel(domestic_hists(), now.date(), champions.cl_observed(con))
+            for div, lm_ in cm.dom.items():
+                if div not in strength_models and div in domestic_hists():
+                    strength_models[div] = (lm_, domestic_hists()[div])
             all_dom = pd.concat([d[["date", "home", "away"]] for d in domestic_hists().values()], ignore_index=True)
             version = f"{config.MODEL_VERSION}+{now.date().isoformat()}"
             n_new = 0
@@ -409,6 +414,7 @@ def predict() -> dict:
                          "calibration": cm.calib}
         if config.VALUE_ENABLED:
             out["value_picks"] = record_value_picks(con)
+    out["strength_teams"] = write_strength(strength_models)
     return out
 
 
@@ -455,6 +461,61 @@ def record_value_picks(con) -> int:
                              m["kickoff_utc"], now))
                 n += 1
     return n
+
+
+# ------------------------------------------------------------------ nivel de los rivales
+
+def strength_table(lm: LeagueModels, hist: pd.DataFrame, div: str, n_recent: int = 5) -> dict:
+    """Posición de cada equipo según su fuerza (ataque menos defensa del modelo) y dificultad de sus últimos rivales."""
+    p = lm.goals.params
+    rating = {t: p["att"][t] - p["dfn"][t] for t in p["att"]}
+    hist = hist.sort_values("date")
+    last = pd.to_datetime(hist["date"]).max()
+    season = hist[pd.to_datetime(hist["date"]) >= last - pd.Timedelta(days=150)]
+    current = sorted({*season["home"], *season["away"]} & set(rating), key=lambda t: -rating[t])
+    n = len(current)
+    if n < 6:
+        return {}
+    rank = {t: i + 1 for i, t in enumerate(current)}
+
+    def rank_of(t):
+        if t in rank:
+            return rank[t]
+        if t in rating:   # ya no está en la liga: posición que tendría
+            return 1 + sum(rating[c] > rating[t] for c in current)
+        return None
+
+    out = {}
+    for t in current:
+        g = hist[(hist["home"] == t) | (hist["away"] == t)].tail(n_recent)
+        recent = []
+        for r in g.itertuples():
+            home = r.home == t
+            opp = r.away if home else r.home
+            gf, ga = (r.hg, r.ag) if home else (r.ag, r.hg)
+            res = None if pd.isna(gf) else ("G" if gf > ga else "E" if gf == ga else "P")
+            recent.append({"date": str(r.date)[:10], "opp": opp, "home": bool(home), "opp_rank": rank_of(opp),
+                           "score": None if res is None else f"{int(gf)}-{int(ga)}", "res": res})
+        rs = [x["opp_rank"] for x in recent if x["opp_rank"]]
+        diff = None
+        if rs:
+            frac = (sum(rs) / len(rs) - 1) / (n - 1)
+            diff = "alta" if frac < 0.35 else "baja" if frac > 0.65 else "media"
+        out[t] = {"div": div, "rank": rank[t], "n": n, "rating": round(rating[t], 3), "recent": recent,
+                  "avg_opp_rank": round(sum(rs) / len(rs), 1) if rs else None, "difficulty": diff}
+    return out
+
+
+def write_strength(models: dict[str, tuple[LeagueModels, pd.DataFrame]]) -> int:
+    teams = {}
+    for div, (lm, h) in models.items():
+        try:
+            teams.update(strength_table(lm, h, div))
+        except Exception as e:  # noqa: BLE001
+            log.warning("Nivel de equipos %s: %s", div, e)
+    config.SITE_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    _dump("strength.json", {"generated_at": _iso(_utcnow()), "teams": teams})
+    return len(teams)
 
 
 # ------------------------------------------------------------------ evaluación

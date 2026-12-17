@@ -136,3 +136,18 @@ def test_odds_api_parse_and_value(tmp_path, monkeypatch):
 def test_exchange_commission():
     from pronosticador import odds
     assert abs(odds.net_price(3.0, 0.05) - 2.9) < 1e-9
+
+
+def test_strength_table(tmp_path):
+    import pandas as pd
+    from pronosticador import fdcouk, pipeline
+    from pronosticador.forecast import LeagueModels, prepare
+    from tests.synth import make
+    make(tmp_path, "SP1", [2024, 2025])
+    h = pd.concat([fdcouk.parse_csv(f, "SP1", int("20" + f.parent.name[:2])) for f in sorted(tmp_path.glob("*/SP1.csv"))])
+    h = prepare(h.sort_values("date").reset_index(drop=True))
+    lm = LeagueModels(h, pd.to_datetime(h["date"]).max().date() + pd.Timedelta(days=1))
+    st = pipeline.strength_table(lm, h, "SP1")
+    assert st and sorted(v["rank"] for v in st.values()) == list(range(1, len(st) + 1))
+    t = next(iter(st.values()))
+    assert len(t["recent"]) == 5 and t["difficulty"] in ("alta", "media", "baja")
