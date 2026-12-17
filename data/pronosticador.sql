@@ -1558,6 +1558,9 @@ INSERT INTO "outcomes" VALUES('SP1-2026-Celta-Levante',0,0,6,1,1,2,0,0,1.81,3.62
 INSERT INTO "outcomes" VALUES('SP1-2026-Villarreal-Getafe',2,0,9,4,2,2,0,0,1.53,4.24,5.84,1.75,2.02,'football-data.co.uk','2026-12-17T06:43:28Z',22,9,7,1,0,0,2.3,0.62);
 INSERT INTO "outcomes" VALUES('SP1-2026-Ath Madrid-Barcelona',1,2,4,2,4,1,0,0,3.45,4.3,1.86,1.31,3.3,'football-data.co.uk','2026-12-17T06:43:28Z',9,19,4,4,1,1,1.53,1.6);
 INSERT INTO "outcomes" VALUES('SP1-2026-Ath Bilbao-Espanol',0,1,9,2,3,1,0,0,1.4,4.71,7.19,1.66,2.14,'football-data.co.uk','2026-12-17T06:43:28Z',17,6,6,3,0,0,1.39,0.46);
+CREATE TABLE prediction_checks (
+    match_key TEXT PRIMARY KEY, kickoff_utc TEXT, last_checked_utc TEXT NOT NULL, n_checks INTEGER NOT NULL
+);
 CREATE TABLE predictions (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     match_key     TEXT NOT NULL REFERENCES matches(match_key),
