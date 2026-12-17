@@ -81,7 +81,14 @@ def test_espn_parse_and_match():
 
 def test_fatigue():
     from pronosticador.pipeline import fatigue
-    assert fatigue(None) == 1.0 and fatigue(7) == 1.0 and fatigue(3) == 0.98 and fatigue(1) == 0.94
+    from pronosticador import pipeline
+    assert fatigue(None) == 1.0 and fatigue(7) == 1.0 and fatigue(3) == 1.0   # desactivada desde la 1.4
+    old = pipeline.FATIGUE_PER_DAY
+    pipeline.FATIGUE_PER_DAY = 0.02
+    try:
+        assert fatigue(3) == 0.98 and fatigue(1) == 0.94
+    finally:
+        pipeline.FATIGUE_PER_DAY = old
 
 
 def test_odds_api_parse_and_value(tmp_path, monkeypatch):

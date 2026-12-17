@@ -331,11 +331,17 @@ def _context(con, m, h: pd.DataFrame, kick: dt.datetime) -> dict:
     return ctx
 
 
+# Penalización de ataque por día de descanso por debajo de 4. Era 0,02 (máximo 6 %) hasta la versión 1.3; el estudio de
+# mejoras (3,5 temporadas, descansos con copas y Europa) mostró que no ayuda: con 3 días los equipos marcaron un 1-2 %
+# MÁS de lo esperado. Se deja a 0 (los días de descanso se siguen mostrando).
+FATIGUE_PER_DAY = 0.0
+
+
 def fatigue(rest_days) -> float:
-    """Pequeña penalización de ataque con menos de 4 días de descanso (2 % por día, máximo 6 %)."""
-    if rest_days is None:
+    """Factor de ataque según los días de descanso (1,0 = sin efecto)."""
+    if rest_days is None or FATIGUE_PER_DAY <= 0:
         return 1.0
-    return round(max(0.94, 1 - 0.02 * max(0, 4 - rest_days)), 3)
+    return round(max(1 - 3 * FATIGUE_PER_DAY, 1 - FATIGUE_PER_DAY * max(0, 4 - rest_days)), 3)
 
 
 def predict() -> dict:
@@ -554,7 +560,7 @@ def backtest(do_tune: bool = False, n_seasons: int = 3) -> dict:
     hists = {lg: history(lg, download=True) for lg in config.LEAGUES}
     params_file = json.loads(config.PARAMS_PATH.read_text()) if config.PARAMS_PATH.exists() else {}
     if do_tune:
-        t = tune(hists, [cur - 2, cur - 1])
+        t = tune(hists, [cur - 2, cur - 1], load_params())
         params_file = t
         config.PARAMS_PATH.write_text(json.dumps(t, indent=1))
     params = load_params()
