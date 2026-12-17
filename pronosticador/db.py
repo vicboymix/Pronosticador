@@ -89,6 +89,11 @@ CREATE TABLE IF NOT EXISTS other_games (
 CREATE TABLE IF NOT EXISTS team_index (
     fd_id INTEGER PRIMARY KEY, div TEXT, canonical TEXT, fd_name TEXT
 );
+-- Última vez que el modelo revisó cada partido antes del inicio (aunque no cambiara nada y no se
+-- guardara versión nueva): sirve para saber si la versión final se confirmó cerca del pitido.
+CREATE TABLE IF NOT EXISTS prediction_checks (
+    match_key TEXT PRIMARY KEY, kickoff_utc TEXT, last_checked_utc TEXT NOT NULL, n_checks INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS team_games (
     fd_id INTEGER, team_id INTEGER, utc TEXT, comp TEXT,
     PRIMARY KEY (fd_id, team_id)
@@ -158,6 +163,24 @@ def add_prediction(con, key: str, kickoff: str | None, version: str, referee: st
     con.execute("INSERT INTO predictions(match_key, created_at, kickoff_utc, model_version, referee_used, payload)"
                 " VALUES (?,?,?,?,?,?)", (key, now, kickoff, version, referee, body))
     return True
+
+
+def mark_checked(con, key: str, kickoff: str | None) -> None:
+    """Apunta que el partido se ha revisado ahora (solo antes del inicio)."""
+    now = now_utc()
+    if kickoff and now >= kickoff:
+        return
+    con.execute("INSERT INTO prediction_checks(match_key, kickoff_utc, last_checked_utc, n_checks) VALUES (?,?,?,1) "
+                "ON CONFLICT(match_key) DO UPDATE SET last_checked_utc=excluded.last_checked_utc, "
+                "kickoff_utc=excluded.kickoff_utc, n_checks=n_checks+1", (key, kickoff, now))
+
+
+def minutes_before(kickoff: str | None, at: str | None) -> int | None:
+    if not kickoff or not at:
+        return None
+    k = dt.datetime.fromisoformat(kickoff.replace("Z", "+00:00"))
+    a = dt.datetime.fromisoformat(at.replace("Z", "+00:00"))
+    return int((k - a).total_seconds() // 60)
 
 
 # La base de datos se versiona en Git como volcado SQL de texto (diffs legibles y pequeños);

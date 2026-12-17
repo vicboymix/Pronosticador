@@ -207,13 +207,20 @@ def _fit(hist, ref, params, goals_only):
     return _GoalsOnly(hist, ref, params) if goals_only else LeagueModels(hist, ref, params)
 
 
-def tune(hists: dict[str, pd.DataFrame], seasons: list[int]) -> dict:
-    """Búsqueda en rejilla de decaimiento temporal y peso de tiros a puerta (log-loss 1X2)."""
-    grid = [(xi, w, rg, ux) for xi in (0.0019, 0.0030, 0.0045) for w in (1.0, 0.7, 0.5, 0.3)
-            for rg in (0.5, 1.0, 2.0) for ux in (True, False) if not (w == 1.0 and not ux)]
-    best, best_ll, results = None, 1e9, []
-    for xi, w, rg, ux in grid:
-        params = {**DEFAULT_PARAMS, "xi": xi, "w_goals": w, "ridge": rg, "use_xg": ux}
+MIN_GAIN = 0.0005   # mejora mínima de log-loss para cambiar algo (la misma regla que la recalibración)
+
+
+def tune(hists: dict[str, pd.DataFrame], seasons: list[int], current: dict | None = None) -> dict:
+    """Búsqueda en rejilla de decaimiento temporal, peso de goles y encogimiento (log-loss 1X2).
+
+    Solo se cambian los parámetros actuales si la mejor combinación los mejora en más de MIN_GAIN.
+    (Rejilla ampliada en la versión 1.4; el xG no se compara aquí porque solo hay xG en la temporada actual.)"""
+    grid = [(xi, w, rg) for xi in (0.003, 0.0045, 0.006, 0.008) for w in (1.0, 0.7, 0.5, 0.3)
+            for rg in (0.1, 0.25, 0.5, 1.0)]
+    current = {**DEFAULT_PARAMS, **(current or {})}
+    best, best_ll, results, cur_ll = None, 1e9, [], None
+    for xi, w, rg in grid:
+        params = {**current, "xi": xi, "w_goals": w, "ridge": rg}
         lls = []
         for lg, h in hists.items():
             for r, pay in walk_forward(h, seasons, params, step_days=14, goals_only=True):
@@ -221,10 +228,14 @@ def tune(hists: dict[str, pd.DataFrame], seasons: list[int]) -> dict:
                 g = pay["goals"]
                 lls.append(-math.log(max([g["p_home"], g["p_draw"], g["p_away"]][o], 1e-9)))
         ll = float(np.mean(lls)) if lls else 9
-        results.append({"xi": xi, "w_goals": w, "ridge": rg, "use_xg": ux, "logloss": ll, "n": len(lls)})
-        log.info("tune xi=%s w=%s -> %.4f (%d)", xi, w, ll, len(lls))
+        results.append({"xi": xi, "w_goals": w, "ridge": rg, "logloss": ll, "n": len(lls)})
+        log.info("tune xi=%s w=%s ridge=%s -> %.4f (%d)", xi, w, rg, ll, len(lls))
+        if (xi, w, rg) == (current["xi"], current["w_goals"], current["ridge"]):
+            cur_ll = ll
         if ll < best_ll:
             best, best_ll = params, ll
+    if cur_ll is not None and best_ll > cur_ll - MIN_GAIN:
+        best = current
     return {"goals": best, "grid": results, "tuned_on": seasons,
             "tuned_at": dt.date.today().isoformat()}
 

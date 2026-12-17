@@ -331,11 +331,17 @@ def _context(con, m, h: pd.DataFrame, kick: dt.datetime) -> dict:
     return ctx
 
 
+# Penalización de ataque por día de descanso por debajo de 4. Era 0,02 (máximo 6 %) hasta la versión 1.3; el estudio de
+# mejoras (3,5 temporadas, descansos con copas y Europa) mostró que no ayuda: con 3 días los equipos marcaron un 1-2 %
+# MÁS de lo esperado. Se deja a 0 (los días de descanso se siguen mostrando).
+FATIGUE_PER_DAY = 0.0
+
+
 def fatigue(rest_days) -> float:
-    """Pequeña penalización de ataque con menos de 4 días de descanso (2 % por día, máximo 6 %)."""
-    if rest_days is None:
+    """Factor de ataque según los días de descanso (1,0 = sin efecto)."""
+    if rest_days is None or FATIGUE_PER_DAY <= 0:
         return 1.0
-    return round(max(0.94, 1 - 0.02 * max(0, 4 - rest_days)), 3)
+    return round(max(1 - 3 * FATIGUE_PER_DAY, 1 - FATIGUE_PER_DAY * max(0, 4 - rest_days)), 3)
 
 
 def predict() -> dict:
@@ -381,6 +387,7 @@ def predict() -> dict:
                 pay["generated_at"] = _iso(now)
                 pay["model_version"] = version
                 n_new += db.add_prediction(con, m["match_key"], m["kickoff_utc"], version, m["referee"], pay)
+                db.mark_checked(con, m["match_key"], m["kickoff_utc"])
             out[league] = {"upcoming": len(ups), "new_versions": n_new}
         ups = con.execute("SELECT m.*, th.div AS home_div, ta.div AS away_div FROM matches m "
                           "LEFT JOIN team_index th ON th.fd_id=m.home_fd_id "
@@ -410,6 +417,7 @@ def predict() -> dict:
                 pay["cl_levels"] = {k: round(v, 3) for k, v in cm.params["att"].items()}
                 pay["fingerprint"] = fingerprint(pay)
                 n_new += db.add_prediction(con, m["match_key"], m["kickoff_utc"], version, m["referee"], pay)
+                db.mark_checked(con, m["match_key"], m["kickoff_utc"])
             out["CL"] = {"upcoming": len(ups), "new_versions": n_new, "fit_matches": cm.n_fit,
                          "calibration": cm.calib}
         if config.VALUE_ENABLED:
@@ -552,7 +560,7 @@ def backtest(do_tune: bool = False, n_seasons: int = 3) -> dict:
     hists = {lg: history(lg, download=True) for lg in config.LEAGUES}
     params_file = json.loads(config.PARAMS_PATH.read_text()) if config.PARAMS_PATH.exists() else {}
     if do_tune:
-        t = tune(hists, [cur - 2, cur - 1])
+        t = tune(hists, [cur - 2, cur - 1], load_params())
         params_file = t
         config.PARAMS_PATH.write_text(json.dumps(t, indent=1))
     params = load_params()
@@ -666,6 +674,11 @@ def _r(x, n=3):
     return round(float(x), n)
 
 
+# Si la última revisión antes del inicio fue hace más de esto, el pronóstico final se marca como "revisado lejos
+# del pitido" (pudo perderse el árbitro, bajas de última hora...).
+LATE_CHECK_MIN = 120
+
+
 def build_site(status: dict | None = None) -> None:
     config.SITE_DATA_DIR.mkdir(parents=True, exist_ok=True)
     now = _utcnow()
@@ -683,7 +696,9 @@ def build_site(status: dict | None = None) -> None:
                 continue
             pay = json.loads(p["payload"])
             n_versions = con.execute("SELECT COUNT(*) FROM predictions WHERE match_key=?", (m["match_key"],)).fetchone()[0]
-            upcoming.append({"key": m["match_key"], "league": m["league"], "kickoff": m["kickoff_utc"],
+            chk = con.execute("SELECT last_checked_utc FROM prediction_checks WHERE match_key=?",
+                              (m["match_key"],)).fetchone()
+            upcoming.append({"checked_at": chk[0] if chk else None,"key": m["match_key"], "league": m["league"], "kickoff": m["kickoff_utc"],
                              "matchday": m["matchday"], "home": m["home"], "away": m["away"],
                              "referee": m["referee"], "versions": n_versions,
                              "frozen_at": p["created_at"], "prediction": _round_tree(pay),
@@ -707,14 +722,24 @@ def build_site(status: dict | None = None) -> None:
         live_value = {lg: value.settle(b) for lg, b in live_value.items()}
         hist_rows = con.execute(
             "SELECT e.*, m.league, m.kickoff_utc, m.home, m.away, m.referee, m.matchday, m.stage, p.payload, "
-            "p.created_at AS pred_at, p.model_version, "
+            "p.created_at AS pred_at, p.model_version, c.last_checked_utc AS checked_at, "
             "o.hg, o.ag, o.hc, o.ac, o.hk, o.ak, o.hr, o.ar, o.hs, o.as_, o.hst, o.ast, o.hthg, o.htag, o.hxg, o.axg "
             "FROM evaluations e "
             "JOIN matches m USING(match_key) JOIN predictions p ON p.id=e.prediction_id "
-            "JOIN outcomes o USING(match_key) ORDER BY m.kickoff_utc DESC").fetchall()
+            "JOIN outcomes o USING(match_key) LEFT JOIN prediction_checks c USING(match_key) "
+            "ORDER BY m.kickoff_utc DESC").fetchall()
         history_out, per_league, per_round, per_version = [], {}, {}, {}
+        checks = {"n": 0, "near": 0, "late": 0, "unknown": 0}
         for r in hist_rows:
             met = json.loads(r["metrics"])
+            chk_min = db.minutes_before(r["kickoff_utc"], r["checked_at"])
+            checks["n"] += 1
+            if chk_min is None:
+                checks["unknown"] += 1
+            elif chk_min <= LATE_CHECK_MIN:
+                checks["near"] += 1
+            else:
+                checks["late"] += 1
             pay = json.loads(r["payload"])
             per_league.setdefault(r["league"], []).append(met)
             rnd = r["matchday"] if r["matchday"] is not None else (r["stage"] or "?")
@@ -727,6 +752,9 @@ def build_site(status: dict | None = None) -> None:
                 history_out.append({
                     "key": r["match_key"], "league": r["league"], "kickoff": r["kickoff_utc"],
                     "home": r["home"], "away": r["away"], "referee": r["referee"], "predicted_at": r["pred_at"],
+                    "checked_at": r["checked_at"], "checked_min_before": chk_min,
+                    "frozen_min_before": db.minutes_before(r["kickoff_utc"], r["pred_at"]),
+                    "late_check": chk_min is not None and chk_min > LATE_CHECK_MIN,
                     "model_version": r["model_version"], "matchday": r["matchday"],
                     "result": {k: r[k] for k in ("hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst",
                                                   "ast", "hthg", "htag", "hxg", "axg")},
@@ -752,6 +780,7 @@ def build_site(status: dict | None = None) -> None:
     _dump("metrics.json", {"generated_at": _iso(now), "leagues": leagues, "live": _round_tree(live),
                            "backtest": _round_tree(bt), "predictions_stored": n_preds,
                            "rounds": _round_tree(rounds), "versions": _round_tree(versions),
+                           "checks": {**checks, "late_after_min": LATE_CHECK_MIN},
                            "model_version": config.MODEL_VERSION,
                            "changelog": json.loads(config.CHANGELOG_PATH.read_text()) if config.CHANGELOG_PATH.exists() else [],
                            "backtest_history": json.loads(config.BACKTEST_HISTORY_PATH.read_text())

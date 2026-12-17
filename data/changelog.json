@@ -1,22 +1,90 @@
 [
- {"date": "2026-12-17", "version": "1.3", "type": "cambio",
+ {
+  "date": "2026-12-17",
+  "version": "1.4",
+  "type": "cambio",
+  "what": "Se quita la penalización de ataque por cansancio (era −2 % por día de descanso por debajo de 4, máximo −6 %). Los días de descanso se siguen mostrando.",
+  "why": "Estaba puesta a ojo. Estudio de mejoras: 3,5 temporadas sin mirar el futuro, con descansos que cuentan Copa del Rey, FA Cup, Copa de la Liga, Supercopa y competiciones europeas (calendario de ESPN).",
+  "effect": "Con 3 días de descanso los equipos marcaron un 2 % (LaLiga) y un 1 % (Premier) MÁS de lo esperado, no menos. Log-loss 1X2 en LaLiga 0,9747 → 0,9743 (en partidos con descanso corto 0,9666 → 0,9652); en Premier sin cambio (0,9811)."
+ },
+ {
+  "date": "2026-12-17",
+  "version": "1.4",
+  "type": "cambio",
+  "what": "Cada partido apunta la última vez que el modelo lo revisó antes del inicio, aunque no cambiara nada. El historial muestra cuántos minutos antes fue y marca con ⚠️ los que se quedaron a más de 2 h. La pasada extra antes de los partidos pasa de cada 20 a cada 15 min.",
+  "why": "Trazabilidad: saber si la versión final se confirmó cerca del pitido (GitHub retrasa a menudo las ejecuciones programadas).",
+  "effect": "No cambia los pronósticos."
+ },
+ {
+  "date": "2026-12-17",
+  "version": "1.4",
+  "type": "cambio",
+  "what": "El reajuste de hiperparámetros prueba una rejilla más amplia (decaimiento 0,003-0,008, encogimiento 0,1-1) y solo cambia los parámetros si mejoran el log-loss en más de 0,0005.",
+  "why": "La rejilla anterior dejaba la mejor combinación en el borde, sin saber si había algo mejor fuera.",
+  "effect": "Probadas 80 combinaciones: la mejor (encogimiento 0,1) mejora solo 0,0003 en 2024-26 (0,9876 → 0,9874) y empeora el marcador exacto. Se mantienen decaimiento 0,0045, peso de goles 0,5 y encogimiento 0,5."
+ },
+ {
+  "date": "2026-12-17",
+  "version": null,
+  "type": "descartado",
+  "what": "Cambiar el punto de partida de los recién ascendidos (probado ataque de 0 a −0,4 y defensa de 0 a +0,3).",
+  "why": "Estaba fijado a mano (−0,20 / +0,15).",
+  "effect": "712 partidos con ascendidos en 3,5 temporadas: el mejor (−0,4 / +0,3) mejora el log-loss solo 0,0004 (0,9082 → 0,9078), por debajo del umbral de 0,0005. Se mantiene."
+ },
+ {
+  "date": "2026-12-17",
+  "version": null,
+  "type": "comprobado",
+  "what": "xG de Highlightly: se mantiene.",
+  "why": "Comprobar si de verdad aporta.",
+  "effect": "Solo hay xG en el 40 % de los partidos de LaLiga de esta temporada (Understat no responde y en Premier Highlightly no da xG). Con xG, log-loss 1X2 de LaLiga esta temporada 0,9575 → 0,9568 y marcador exacto 3,019 → 3,016."
+ },
+ {
+  "date": "2026-12-17",
+  "version": null,
+  "type": "comprobado",
+  "what": "Córners y tarjetas frente a referencias simples (media de la liga, y media de la liga + árbitro).",
+  "why": "Su error parecía cercano al de tirar una moneda.",
+  "effect": "El modelo gana a las dos referencias en tarjetas (Brier medio de las líneas 0,2006 frente a 0,2038 en LaLiga; 0,1916 frente a 0,1935 en Premier) y en córners de LaLiga (0,2203 frente a 0,2243). En córners de Premier apenas: 0,2196 frente a 0,2200, con error medio igual. Se avisa en la web."
+ },
+ {
+  "date": "2026-12-17",
+  "version": "1.3",
+  "type": "cambio",
   "what": "Días de descanso contando copas y competiciones europeas (Copa del Rey, FA Cup, Copa de la Liga, Europa League, Conference) y una ligera penalización de ataque si un equipo descansa menos de 4 días.",
   "why": "Los descansos no cuadraban con la realidad porque solo se contaban los partidos de liga.",
-  "effect": "No medido por separado: se hizo antes de empezar este registro."},
- {"date": "2026-12-17", "version": "1.2", "type": "cambio",
+  "effect": "No medido por separado: se hizo antes de empezar este registro."
+ },
+ {
+  "date": "2026-12-17",
+  "version": "1.2",
+  "type": "cambio",
   "what": "Goles esperados (xG) de Highlightly en LaLiga, árbitros de LaLiga y modelo de Champions League a partir de los modelos de cada liga.",
   "why": "Medir mejor el ataque que solo con goles y tiros a puerta, y cubrir la Champions.",
-  "effect": "El backtest elige solo cuánto pesa el xG; no hay comparación antes/después guardada."},
- {"date": "2026-12-16", "version": "1.1", "type": "cambio",
+  "effect": "El backtest elige solo cuánto pesa el xG; no hay comparación antes/después guardada."
+ },
+ {
+  "date": "2026-12-16",
+  "version": "1.1",
+  "type": "cambio",
   "what": "Nuevos mercados (goles en 1ª parte, remates, remates a puerta, paradas provocadas), media de tarjetas del árbitro y bajas de la Premier.",
   "why": "Petición de Victor.",
-  "effect": "Mercados nuevos: no cambian 1X2 ni goles salvo por las bajas."},
- {"date": "2026-12-16", "version": "1.0", "type": "cambio",
+  "effect": "Mercados nuevos: no cambian 1X2 ni goles salvo por las bajas."
+ },
+ {
+  "date": "2026-12-16",
+  "version": "1.0",
+  "type": "cambio",
   "what": "Primera versión: Dixon-Coles para goles, modelos de córners y tarjetas con árbitro, recalibración y ajuste de parámetros por backtest (decaimiento 0,0045, peso de goles 0,5, encogimiento 0,5).",
   "why": "Punto de partida.",
-  "effect": "Backtest de referencia: ver la primera foto del historial del backtest."},
- {"date": "2026-12-17", "version": null, "type": "descartado",
+  "effect": "Backtest de referencia: ver la primera foto del historial del backtest."
+ },
+ {
+  "date": "2026-12-17",
+  "version": null,
+  "type": "descartado",
   "what": "Ajuste propio de cada equipo según el nivel del rival (rinde más contra débiles o menos contra fuertes).",
   "why": "Pregunta de Victor sobre equipos que se crecen contra los de abajo.",
-  "effect": "Probado sin mirar el futuro en 3 temporadas y media de LaLiga y Premier: igual o peor en todos los mercados (por ejemplo, error de goles +0,1 % a +1 %). No se aplica."}
+  "effect": "Probado sin mirar el futuro en 3 temporadas y media de LaLiga y Premier: igual o peor en todos los mercados (por ejemplo, error de goles +0,1 % a +1 %). No se aplica."
+ }
 ]

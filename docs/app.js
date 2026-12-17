@@ -8,6 +8,8 @@ const fmtDay = (iso) => new Date(iso).toLocaleDateString("es-ES", { weekday: "lo
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", timeZone: tz });
 const fmtDT = (iso) => new Date(iso).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: tz });
 
+const beforeTxt = (min) => min == null ? "–" : (min < 120 ? `${min} min` : (min < 2880 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} días`));
+
 async function load(name) {
   try {
     const r = await fetch(`data/${name}.json?t=${Date.now()}`);
@@ -123,6 +125,7 @@ function card(m) {
       ${st ? `<h3>Remates a puerta${perTeam(st)}</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(st, ["6.5", "7.5", "8.5", "9.5", "10.5"])}</table>` : ""}
       ${sv ? `<h3>Paradas provocadas al portero rival${perTeam(sv)}</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(sv, ["3.5", "4.5", "5.5", "6.5", "7.5"])}</table>` : ""}
       ${c ? `<h3>Córners (local ${num(c.mean_home)} · visitante ${num(c.mean_away)})</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(c, ["7.5", "8.5", "9.5", "10.5", "11.5"])}</table>` : ""}
+      ${c && m.league === "E0" ? `<p class="muted">En la Premier, los córners del modelo apenas mejoran la media de la liga en el backtest: tómalos con cautela.</p>` : ""}
       ${k ? `<h3>Tarjetas (local ${num(k.mean_home)} · visitante ${num(k.mean_away)})</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(k, ["2.5", "3.5", "4.5", "5.5", "6.5"])}</table>` : ""}
       ${k && k.referee_factor ? `<p class="muted">Efecto del árbitro: ×${num(k.referee_factor, 2)} sobre la media (${k.referee_matches} partidos en el histórico).</p>` : ""}
       ${k && k.referee_avg != null ? `<p class="muted">Media del árbitro: ${num(k.referee_avg)} tarjetas por partido en ${k.referee_matches} partidos (media de la liga ${num(k.league_avg)}).</p>` : ""}
@@ -132,7 +135,7 @@ function card(m) {
         <table><tr><th colspan="3">${esc(m.home)}</th></tr>${absList(ab.home)}<tr><th colspan="3">${esc(m.away)}</th></tr>${absList(ab.away)}</table>` : ""}
       ${(conf.reasons || []).map((r) => `<p class="muted">${esc(r)}</p>`).join("")}
       <p class="muted">Portería a cero: local ${pct(g.home_cs)} · visitante ${pct(g.away_cs)}</p>
-      <p class="muted">Guardado ${fmtDT(m.frozen_at)} · versión ${esc(p.model_version)} · ${m.versions} versión(es) antes del partido</p>
+      <p class="muted">Guardado ${fmtDT(m.frozen_at)} · versión ${esc(p.model_version)} · ${m.versions} versión(es) antes del partido${m.checked_at ? ` · revisado por última vez ${fmtDT(m.checked_at)}` : ""}</p>
     </details>
   </div>`;
 }
@@ -199,6 +202,7 @@ function renderResults() {
         ${m.first.prediction.corners && p.corners ? `<tr><td>Córners</td><td class="n">${num(m.first.prediction.corners.mean)}</td><td class="n">${num(p.corners.mean)}</td></tr>` : ""}
         ${m.first.prediction.cards && p.cards ? `<tr><td>Tarjetas</td><td class="n">${num(m.first.prediction.cards.mean)}</td><td class="n">${num(p.cards.mean)}</td></tr>` : ""}
       </table><p class="muted">Lo que se evalúa es siempre la versión final, la última guardada antes del inicio.</p></details>` : ""}
+      ${m.checked_min_before != null ? `<p class="muted">${m.late_check ? "⚠️ " : ""}Última revisión ${beforeTxt(m.checked_min_before)} antes del inicio${m.late_check ? ": pudo perderse alguna novedad de última hora (árbitro, bajas)" : ""}. Versión final guardada ${beforeTxt(m.frozen_min_before)} antes.</p>` : ""}
       <div class="muted">Pronóstico congelado ${fmtDT(m.predicted_at)} · modelo ${esc((m.model_version || "").split("+")[0])} · ${leagueName(m.league)}${m.matchday ? " · J" + m.matchday : ""}</div>
     </div>`;
   }).join("");
@@ -256,6 +260,8 @@ function traceability(M) {
     <h3>Por jornada</h3>`;
   html += rounds.length ? `<div class="scroll"><table>${yardHead}${rounds.map((r) => yardRow(`${leagueName(r.league)} ${typeof r.round === "number" ? "J" + r.round : esc(r.round)}`, r)).join("")}</table></div>`
     : `<p class="muted">Aparecerá en cuanto se juegue la primera jornada con pronósticos guardados.</p>`;
+  const ck = M.checks;
+  if (ck && ck.n) html += `<h3>Revisión antes del partido</h3><p class="muted">${ck.near} de ${ck.n} partidos se revisaron en las últimas ${Math.round(ck.late_after_min / 60)} h antes del inicio${ck.late ? `; ${ck.late} se quedaron con la última revisión más lejos (⚠️ en el historial)` : ""}${ck.unknown ? `; ${ck.unknown} sin dato (anteriores a este registro)` : ""}.</p>`;
   const vers = Object.entries(M.versions || {});
   html += `<h3>Por versión del modelo</h3>` + (vers.length ? `<div class="scroll"><table>${yardHead}${vers.map(([v, s]) => yardRow("v" + esc(v), s)).join("")}</table></div>`
     : `<p class="muted">Versión actual: ${esc(M.model_version || "–")}. Cada pronóstico guarda la versión que lo hizo.</p>`);
@@ -269,7 +275,7 @@ function traceability(M) {
   const cl = M.changelog || [];
   if (cl.length) {
     html += `<h3>Historial de cambios</h3>` + cl.map((c) => `<div class="change ${c.type === "descartado" ? "disc" : ""}">
-      <div><b>${c.type === "descartado" ? "Probado y descartado" : "v" + esc(c.version)}</b> <span class="muted">· ${esc(c.date)}</span></div>
+      <div><b>${c.type === "descartado" ? "Probado y descartado" : (c.type === "comprobado" ? "Comprobado" : "v" + esc(c.version))}</b> <span class="muted">· ${esc(c.date)}</span></div>
       <div>${esc(c.what)}</div><div class="muted">Por qué: ${esc(c.why)}</div><div class="muted">Efecto: ${esc(c.effect)}</div></div>`).join("");
   }
   return html;

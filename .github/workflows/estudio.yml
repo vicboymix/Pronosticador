@@ -6,13 +6,17 @@ on:
       task:
         description: "Estudio a ejecutar"
         type: choice
-        options: [rivales]
+        options: [rivales, mejoras]
         default: rivales
+      parts:
+        description: "Partes del estudio de mejoras (grid,xg,fatigue,promoted,counts o all)"
+        type: string
+        default: all
 
 jobs:
   estudio:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,3 +30,6 @@ jobs:
           restore-keys: raw-
       - run: pip install -r requirements.txt
       - run: python -m pronosticador ${{ inputs.task }}
+        env:
+          HIGHLIGHTLY_KEY: ${{ secrets.HIGHLIGHTLY_KEY }}
+          MEJORAS_PARTS: ${{ inputs.parts }}
