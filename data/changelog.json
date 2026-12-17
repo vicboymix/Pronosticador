@@ -1,0 +1,22 @@
+[
+ {"date": "2026-12-17", "version": "1.3", "type": "cambio",
+  "what": "Días de descanso contando copas y competiciones europeas (Copa del Rey, FA Cup, Copa de la Liga, Europa League, Conference) y una ligera penalización de ataque si un equipo descansa menos de 4 días.",
+  "why": "Los descansos no cuadraban con la realidad porque solo se contaban los partidos de liga.",
+  "effect": "No medido por separado: se hizo antes de empezar este registro."},
+ {"date": "2026-12-17", "version": "1.2", "type": "cambio",
+  "what": "Goles esperados (xG) de Highlightly en LaLiga, árbitros de LaLiga y modelo de Champions League a partir de los modelos de cada liga.",
+  "why": "Medir mejor el ataque que solo con goles y tiros a puerta, y cubrir la Champions.",
+  "effect": "El backtest elige solo cuánto pesa el xG; no hay comparación antes/después guardada."},
+ {"date": "2026-12-16", "version": "1.1", "type": "cambio",
+  "what": "Nuevos mercados (goles en 1ª parte, remates, remates a puerta, paradas provocadas), media de tarjetas del árbitro y bajas de la Premier.",
+  "why": "Petición de Victor.",
+  "effect": "Mercados nuevos: no cambian 1X2 ni goles salvo por las bajas."},
+ {"date": "2026-12-16", "version": "1.0", "type": "cambio",
+  "what": "Primera versión: Dixon-Coles para goles, modelos de córners y tarjetas con árbitro, recalibración y ajuste de parámetros por backtest (decaimiento 0,0045, peso de goles 0,5, encogimiento 0,5).",
+  "why": "Punto de partida.",
+  "effect": "Backtest de referencia: ver la primera foto del historial del backtest."},
+ {"date": "2026-12-17", "version": null, "type": "descartado",
+  "what": "Ajuste propio de cada equipo según el nivel del rival (rinde más contra débiles o menos contra fuertes).",
+  "why": "Pregunta de Victor sobre equipos que se crecen contra los de abajo.",
+  "effect": "Probado sin mirar el futuro en 3 temporadas y media de LaLiga y Premier: igual o peor en todos los mercados (por ejemplo, error de goles +0,1 % a +1 %). No se aplica."}
+]

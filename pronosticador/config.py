@@ -15,7 +15,11 @@ CALIBRATION_PATH = DATA_DIR / "calibration.json"
 SITE_DATA_DIR = ROOT / "docs" / "data"
 OVERRIDES_DIR = ROOT / "overrides"
 
-MODEL_VERSION = "1.0"
+# Versión del modelo: se sube SOLO cuando cambia cómo se calcula un pronóstico, y cada cambio se anota en
+# data/changelog.json con su motivo y su efecto en el backtest.
+MODEL_VERSION = "1.3"
+CHANGELOG_PATH = DATA_DIR / "changelog.json"
+BACKTEST_HISTORY_PATH = DATA_DIR / "backtest_history.json"
 
 # Ligas de la primera versión. Clave = código de división de football-data.co.uk
 LEAGUES = {

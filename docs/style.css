@@ -67,3 +67,8 @@ tr.val { background: color-mix(in srgb, var(--ok) 10%, transparent); }
 
 .res { display: inline-block; min-width: 18px; text-align: center; border-radius: 4px; font-size: 12px; font-weight: 700; color: #fff; }
 .res.G { background: var(--ok); } .res.E { background: var(--draw); } .res.P { background: var(--bad); }
+
+.scroll { overflow-x: auto; }
+.scroll table { min-width: 560px; }
+.change { border-left: 3px solid var(--ok); padding: 4px 10px; margin: 8px 0; }
+.change.disc { border-left-color: var(--muted); }

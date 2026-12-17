@@ -56,6 +56,10 @@
     <p><b>Seguimiento honesto.</b> Cada pronóstico se guarda antes del partido y no se puede modificar (la base de datos lo
       impide y el historial de Git lo deja auditado). Tras el partido se compara con el resultado real y con la cuota de
       cierre del mercado, que es el listón a batir.</p>
+    <p><b>Trazabilidad.</b> Cada pronóstico queda congelado antes del partido con la versión del modelo que lo hizo. La
+      versión sube solo cuando cambia la forma de calcular, y cada cambio (y cada idea probada y descartada) se anota con
+      su motivo y su efecto en el backtest. En "Rendimiento" se ven siempre las mismas métricas por jornada, por versión y
+      en cada backtest, para no corregir a ciegas.</p>
     <p><b>Recalibración.</b> Los modelos se reajustan en cada ejecución con los datos nuevos, y cada semana un backtest
       sobre temporadas pasadas revisa la calibración. Solo se aplica una corrección si mejora fuera de muestra.</p>
     <p><b>Confianza.</b> Alta, media o baja según cuántos partidos recientes hay de cada equipo en la liga (los

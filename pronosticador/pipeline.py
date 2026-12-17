@@ -612,7 +612,38 @@ def backtest(do_tune: bool = False, n_seasons: int = 3) -> dict:
                                       "calibration_params": calib_out[lg], "value": val}
     config.CALIBRATION_PATH.write_text(json.dumps(calib_out, indent=1))
     (config.DATA_DIR / "backtest_summary.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False))
+    _append_backtest_history(summary)
     return {lg: v["overall"].get("n") for lg, v in summary["leagues"].items()}
+
+
+# Vara de medir fija: siempre las mismas métricas, para comparar jornadas, versiones y backtests.
+YARDSTICK = ("n", "hit_1x2", "logloss_1x2", "mkt_logloss_1x2", "rps", "mkt_rps", "brier_o25", "mkt_brier_o25",
+             "hit_o25", "hit_btts", "corners_mae", "cards_mae", "sot_mae", "shots_mae", "fh_mae")
+
+
+def yardstick(s: dict) -> dict:
+    return {k: s.get(k) for k in YARDSTICK if s.get(k) is not None}
+
+
+def _append_backtest_history(summary: dict) -> None:
+    """Cada backtest deja una foto fija con la versión del modelo y sus parámetros."""
+    p = config.BACKTEST_HISTORY_PATH
+    hist = json.loads(p.read_text()) if p.exists() else []
+    hist.append({"date": summary["generated_at"], "model_version": config.MODEL_VERSION,
+                 "params": summary["params"], "seasons": summary["seasons"],
+                 "leagues": {lg: _round_tree(yardstick(v["overall"])) for lg, v in summary["leagues"].items()}})
+    p.write_text(json.dumps(hist, indent=1, ensure_ascii=False))
+
+
+def _first_version(con, key: str, final_id: int) -> dict:
+    """Primera versión guardada y número de versiones, para ver cómo cambió el pronóstico hasta el inicio."""
+    rows = con.execute("SELECT id, created_at, model_version, payload FROM predictions WHERE match_key=? "
+                       "AND id <= ? ORDER BY created_at, id", (key, final_id)).fetchall()
+    if len(rows) < 2:
+        return {"n_versions": len(rows)}
+    first = json.loads(rows[0]["payload"])
+    return {"n_versions": len(rows), "first": {"at": rows[0]["created_at"], "model_version": rows[0]["model_version"],
+                                               "prediction": _round_tree(_slim(first))}}
 
 
 def _slim(pay: dict) -> dict:
@@ -675,27 +706,39 @@ def build_site(status: dict | None = None) -> None:
                 live_value.setdefault(lg, []).append({"won": w, "best": r["price"]})
         live_value = {lg: value.settle(b) for lg, b in live_value.items()}
         hist_rows = con.execute(
-            "SELECT e.*, m.league, m.kickoff_utc, m.home, m.away, m.referee, p.payload, p.created_at AS pred_at, "
+            "SELECT e.*, m.league, m.kickoff_utc, m.home, m.away, m.referee, m.matchday, m.stage, p.payload, "
+            "p.created_at AS pred_at, p.model_version, "
             "o.hg, o.ag, o.hc, o.ac, o.hk, o.ak, o.hr, o.ar, o.hs, o.as_, o.hst, o.ast, o.hthg, o.htag, o.hxg, o.axg "
             "FROM evaluations e "
             "JOIN matches m USING(match_key) JOIN predictions p ON p.id=e.prediction_id "
             "JOIN outcomes o USING(match_key) ORDER BY m.kickoff_utc DESC").fetchall()
-        history_out, per_league = [], {}
+        history_out, per_league, per_round, per_version = [], {}, {}, {}
         for r in hist_rows:
             met = json.loads(r["metrics"])
             pay = json.loads(r["payload"])
             per_league.setdefault(r["league"], []).append(met)
+            rnd = r["matchday"] if r["matchday"] is not None else (r["stage"] or "?")
+            per_round.setdefault((r["league"], rnd), {"from": r["kickoff_utc"], "rows": []})
+            per_round[(r["league"], rnd)]["rows"].append(met)
+            per_round[(r["league"], rnd)]["from"] = min(per_round[(r["league"], rnd)]["from"], r["kickoff_utc"])
+            ver = (r["model_version"] or "?").split("+")[0]
+            per_version.setdefault(ver, []).append(met)
             if len(history_out) < 300:
                 history_out.append({
                     "key": r["match_key"], "league": r["league"], "kickoff": r["kickoff_utc"],
                     "home": r["home"], "away": r["away"], "referee": r["referee"], "predicted_at": r["pred_at"],
+                    "model_version": r["model_version"], "matchday": r["matchday"],
                     "result": {k: r[k] for k in ("hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst",
                                                   "ast", "hthg", "htag", "hxg", "axg")},
                     "prediction": _round_tree(_slim(pay) | {"top_score": pay["goals"]["top_scores"][0]["score"],
                                                              "confidence": pay.get("confidence", {}).get("level")}),
-                    "metrics": _round_tree(met)})
+                    "metrics": _round_tree(met), **_first_version(con, r["match_key"], r["prediction_id"])})
         live = {lg: summarize(v) for lg, v in per_league.items()}
         live["ALL"] = summarize([m for v in per_league.values() for m in v])
+        rounds = [{"league": lg, "round": rnd, "from": v["from"], **yardstick(summarize(v["rows"]))}
+                  for (lg, rnd), v in per_round.items()]
+        rounds.sort(key=lambda x: x["from"], reverse=True)
+        versions = {v: yardstick(summarize(rows)) for v, rows in per_version.items()}
         n_preds = con.execute("SELECT COUNT(*) FROM predictions").fetchone()[0]
     bt = {}
     p = config.DATA_DIR / "backtest_summary.json"
@@ -708,6 +751,11 @@ def build_site(status: dict | None = None) -> None:
     _dump("history.json", {"generated_at": _iso(now), "leagues": leagues, "matches": history_out})
     _dump("metrics.json", {"generated_at": _iso(now), "leagues": leagues, "live": _round_tree(live),
                            "backtest": _round_tree(bt), "predictions_stored": n_preds,
+                           "rounds": _round_tree(rounds), "versions": _round_tree(versions),
+                           "model_version": config.MODEL_VERSION,
+                           "changelog": json.loads(config.CHANGELOG_PATH.read_text()) if config.CHANGELOG_PATH.exists() else [],
+                           "backtest_history": json.loads(config.BACKTEST_HISTORY_PATH.read_text())
+                           if config.BACKTEST_HISTORY_PATH.exists() else [],
                            **({"live_value": _round_tree(live_value)} if config.VALUE_ENABLED else {})})
     st_path = config.SITE_DATA_DIR / "status.json"
     st = json.loads(st_path.read_text()) if st_path.exists() else {}

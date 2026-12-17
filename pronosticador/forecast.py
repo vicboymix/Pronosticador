@@ -168,6 +168,9 @@ def fingerprint(out: dict) -> dict:
     if "cards" in out:
         f["cards"] = round(out["cards"]["mean"], 1)
         f["referee"] = out["cards"].get("referee")
+    # una versión nueva del modelo vuelve a congelar el pronóstico, para saber qué versión lo hizo
+    from . import config as _cfg
+    f["model"] = _cfg.MODEL_VERSION
     return f
 
 

@@ -190,7 +190,16 @@ function renderResults() {
         ${cards != null && p.cards ? `<tr><td>Tarjetas (esperadas ${num(p.cards.mean)})</td><td class="n">${cards} ${mark(me.hit_k45)}</td></tr>` : ""}
         ${r.hr != null && p.red ? `<tr><td>Expulsión (${pct(p.red.p_any)})</td><td class="n">${r.hr + r.ar > 0 ? "Sí" : "No"}</td></tr>` : ""}
       </table>
-      <div class="muted">Pronóstico guardado ${fmtDT(m.predicted_at)} · ${leagueName(m.league)}</div>
+      ${m.first ? `<details><summary>Cómo cambió el pronóstico (${m.n_versions} versiones)</summary><table>
+        <tr><th></th><th class="n">Primera</th><th class="n">Final</th></tr>
+        <tr><td>Guardado</td><td class="n">${fmtDT(m.first.at)}</td><td class="n">${fmtDT(m.predicted_at)}</td></tr>
+        <tr><td>1 / X / 2</td><td class="n">${pct(m.first.prediction.goals.p_home)} / ${pct(m.first.prediction.goals.p_draw)} / ${pct(m.first.prediction.goals.p_away)}</td><td class="n">${pct(g.p_home)} / ${pct(g.p_draw)} / ${pct(g.p_away)}</td></tr>
+        <tr><td>Más de 2,5</td><td class="n">${pct(m.first.prediction.goals["over_2.5"])}</td><td class="n">${pct(g["over_2.5"])}</td></tr>
+        <tr><td>Ambos marcan</td><td class="n">${pct(m.first.prediction.goals.btts)}</td><td class="n">${pct(g.btts)}</td></tr>
+        ${m.first.prediction.corners && p.corners ? `<tr><td>Córners</td><td class="n">${num(m.first.prediction.corners.mean)}</td><td class="n">${num(p.corners.mean)}</td></tr>` : ""}
+        ${m.first.prediction.cards && p.cards ? `<tr><td>Tarjetas</td><td class="n">${num(m.first.prediction.cards.mean)}</td><td class="n">${num(p.cards.mean)}</td></tr>` : ""}
+      </table><p class="muted">Lo que se evalúa es siempre la versión final, la última guardada antes del inicio.</p></details>` : ""}
+      <div class="muted">Pronóstico congelado ${fmtDT(m.predicted_at)} · modelo ${esc((m.model_version || "").split("+")[0])} · ${leagueName(m.league)}${m.matchday ? " · J" + m.matchday : ""}</div>
     </div>`;
   }).join("");
 }
@@ -232,6 +241,40 @@ function calibTable(rows, label) {
     ${rows.map((r) => `<tr><td>${r.bin}</td><td class="n">${pct(r.pred)}</td><td class="n">${pct(r.obs)}</td><td class="n">${r.n}</td></tr>`).join("")}</table>`;
 }
 
+const f3 = (x, d = 3) => (x == null ? "–" : Number(x).toFixed(d));
+const vsMkt = (v, mk) => (v == null ? "–" : `${f3(v)}${mk != null ? ` <span class="${v <= mk ? "ok" : "bad"}">${v <= mk ? "▲" : "▼"}</span>` : ""}`);
+const yardHead = `<tr><th></th><th class="n">Partidos</th><th class="n">Acierto 1X2</th><th class="n">Log-loss 1X2</th><th class="n">Mercado</th><th class="n">Error córners</th><th class="n">Error tarjetas</th><th class="n">Error a puerta</th></tr>`;
+const yardRow = (label, s) => `<tr><td>${label}</td><td class="n">${s.n ?? "–"}</td><td class="n">${pct(s.hit_1x2)}</td>
+  <td class="n">${vsMkt(s.logloss_1x2, s.mkt_logloss_1x2)}</td><td class="n">${f3(s.mkt_logloss_1x2)}</td>
+  <td class="n">${f3(s.corners_mae, 2)}</td><td class="n">${f3(s.cards_mae, 2)}</td><td class="n">${f3(s.sot_mae, 2)}</td></tr>`;
+
+function traceability(M) {
+  const rounds = (M.rounds || []).filter((r) => !S.league || r.league === S.league);
+  let html = `<h2>Trazabilidad</h2>
+    <p class="muted">Vara de medir fija: siempre las mismas métricas, para comparar jornadas, versiones del modelo y backtests.
+    Log-loss: cuanto más bajo, mejor; ▲ = mejor que el mercado, ▼ = peor. Errores: diferencia media con lo que pasó.</p>
+    <h3>Por jornada</h3>`;
+  html += rounds.length ? `<div class="scroll"><table>${yardHead}${rounds.map((r) => yardRow(`${leagueName(r.league)} ${typeof r.round === "number" ? "J" + r.round : esc(r.round)}`, r)).join("")}</table></div>`
+    : `<p class="muted">Aparecerá en cuanto se juegue la primera jornada con pronósticos guardados.</p>`;
+  const vers = Object.entries(M.versions || {});
+  html += `<h3>Por versión del modelo</h3>` + (vers.length ? `<div class="scroll"><table>${yardHead}${vers.map(([v, s]) => yardRow("v" + esc(v), s)).join("")}</table></div>`
+    : `<p class="muted">Versión actual: ${esc(M.model_version || "–")}. Cada pronóstico guarda la versión que lo hizo.</p>`);
+  const bh = (M.backtest_history || []).slice().reverse();
+  if (bh.length) {
+    const codes = S.league ? [S.league] : Object.keys(bh[0].leagues || {});
+    html += `<h3>Evolución del backtest</h3><p class="muted">Una foto cada vez que se repite el backtest (cada lunes y tras cada cambio del modelo).</p>
+      <div class="scroll"><table>${yardHead}${bh.flatMap((b) => codes.filter((c) => b.leagues?.[c]).map((c) =>
+        yardRow(`${new Date(b.date).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} · v${esc(b.model_version)} · ${leagueName(c)}`, b.leagues[c]))).join("")}</table></div>`;
+  }
+  const cl = M.changelog || [];
+  if (cl.length) {
+    html += `<h3>Historial de cambios</h3>` + cl.map((c) => `<div class="change ${c.type === "descartado" ? "disc" : ""}">
+      <div><b>${c.type === "descartado" ? "Probado y descartado" : "v" + esc(c.version)}</b> <span class="muted">· ${esc(c.date)}</span></div>
+      <div>${esc(c.what)}</div><div class="muted">Por qué: ${esc(c.why)}</div><div class="muted">Efecto: ${esc(c.effect)}</div></div>`).join("");
+  }
+  return html;
+}
+
 function renderMetrics() {
   const el = document.getElementById("rendimiento");
   const M = S.data.metrics || {};
@@ -252,6 +295,7 @@ function renderMetrics() {
     html += calibTable(L.calibration?.["cards_over_4.5"], "más de 4,5 tarjetas");
   }
   if (M.live_value) html += valueMetrics(M, codes);
+  html = traceability(M) + html;
   el.innerHTML = html;
 }
 
