@@ -34,6 +34,8 @@ jobs:
           restore-keys: raw-
       - run: pip install -r requirements.txt
       - name: Backtest
+        env:
+          HIGHLIGHTLY_KEY: ${{ secrets.HIGHLIGHTLY_KEY }}
         run: python -m pronosticador ${{ inputs.tune && 'tune' || 'backtest' }}
       - name: Guardar resultados
         run: |

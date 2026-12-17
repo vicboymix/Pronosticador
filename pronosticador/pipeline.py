@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from . import config, db, fdcouk, fdorg, fpl, names, understat
+from . import config, db, fdcouk, fdorg, fpl, highlightly, names, understat
 from .evaluation import (calibration_table, fit_calibration, match_metrics, result_dict, summarize,
                          tune, walk_forward)
 from .forecast import LeagueModels, fingerprint, load_params, prepare
@@ -43,6 +43,18 @@ def history(league: str, download: bool = True) -> pd.DataFrame:
         _HIST[league] = understat.attach(h, league)
     h = prepare(_HIST[league])
     h["ref_key"] = [names.referee_key(r, league) for r in h["referee"]]
+    # xG de Highlightly donde Understat no lo dé
+    try:
+        hf = highlightly.frame(league, set(h["home"]) | set(h["away"]))
+    except Exception as e:  # noqa: BLE001
+        log.warning("Highlightly ignorado: %s", e)
+        hf = pd.DataFrame()
+    if not hf.empty:
+        hf = hf.dropna(subset=["hxg", "axg"]).drop_duplicates(["season", "home", "away"], keep="last")
+        mm = h[["season", "home", "away"]].merge(hf[["season", "home", "away", "hxg", "axg"]],
+                                                 on=["season", "home", "away"], how="left", suffixes=("", "_hl"))
+        h["hxg"] = h["hxg"].fillna(pd.Series(mm["hxg"].values, index=h.index))
+        h["axg"] = h["axg"].fillna(pd.Series(mm["axg"].values, index=h.index))
     with db.connect() as con:
         rows = con.execute("SELECT season, home, away, referee FROM matches WHERE league=? AND referee IS NOT NULL",
                            (league,)).fetchall()
@@ -122,6 +134,12 @@ def update() -> dict:
                         if tid and m["utc"]:
                             con.execute("INSERT OR REPLACE INTO team_games(fd_id, team_id, utc, comp) VALUES (?,?,?,?)",
                                         (m["fd_id"], tid, m["utc"], comp))
+        try:
+            status["highlightly"] = highlightly.sync(con)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Highlightly falló: %s", e)
+            status["highlightly"] = {"error": str(e)[:200]}
+        log.info("highlightly: %s", status["highlightly"])
     status["unmapped_teams"] = sorted(names.UNMAPPED)
     return status
 
