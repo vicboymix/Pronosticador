@@ -308,9 +308,10 @@ class ChampionsModel:
         # paradas = remates a puerta - goles: hereda la calibración de remates a puerta
         self.calib["saves"] = dict(self.calib.get("sot", {"factor": 1.0, "n": 0}))
 
-    def forecast(self, hdiv, home, adiv, away, neutral=False, referee=None) -> dict:
+    def forecast(self, hdiv, home, adiv, away, neutral=False, referee=None, mult_h=1.0, mult_a=1.0) -> dict:
         hdiv, adiv = _div(hdiv), _div(adiv)
         lh, la, okh, oka = self.rates(hdiv, home, adiv, away, neutral)
+        lh, la = lh * mult_h, la * mult_a
         g_ = np.arange(11)
         m = np.outer(stats.poisson.pmf(g_, lh), stats.poisson.pmf(g_, la))
         m[0, 0] *= 1 - lh * la * RHO
@@ -328,7 +329,7 @@ class ChampionsModel:
                 continue
             mh, ma, k = mm
             cal = self.calib.get(key, {"factor": 1.0, "n": 0})
-            mh, ma = mh * cal["factor"], ma * cal["factor"]
+            mh, ma = mh * cal["factor"] * mult_h, ma * cal["factor"] * mult_a
             if key == "first_half":
                 kk = np.arange(16)
                 dist = stats.poisson.pmf(kk, mh + ma)

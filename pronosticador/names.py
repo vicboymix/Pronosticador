@@ -65,7 +65,7 @@ ALIASES = {
     "celtic": "Celtic", "rangers": "Rangers", "olympiakos": "Olympiakos", "olympiacos": "Olympiakos",
     "olympiacos piraeus": "Olympiakos", "paok": "PAOK", "pae aek": "AEK", "aek athens": "AEK", "aek": "AEK", "panathinaikos": "Panathinaikos",
     # Premier
-    "athletic club": "Ath Bilbao", "atletico madrid": "Ath Madrid", "celta vigo": "Celta",
+    "atletico madrid": "Ath Madrid", "real betis": "Betis", "athletic club": "Ath Bilbao", "atletico madrid": "Ath Madrid", "celta vigo": "Celta",
     "sd huesca": "Huesca", "deportivo alaves": "Alaves", "real valladolid": "Valladolid",
     "west bromwich albion": "West Brom", "brighton hove": "Brighton", "manchester utd": "Man United",
     "arsenal": "Arsenal", "aston villa": "Aston Villa", "bournemouth": "Bournemouth",
@@ -143,6 +143,31 @@ def canonical_team(name: str, short: str | None = None, known: set[str] | None =
     UNMAPPED.add(name)
     log.warning("Equipo sin equivalencia: %s (%s)", name, short)
     return short or name
+
+
+def match_known(name: str | None, short: str | None, known: set[str]) -> str | None:
+    """Como canonical_team, pero solo devuelve equipos conocidos y sin avisar (rivales de otras categorías)."""
+    global _OVR
+    if _OVR is None:
+        _OVR = _load_overrides()
+    kn = {norm(k): k for k in known}
+    for cand in (name, short):
+        if not cand:
+            continue
+        n = norm(cand)
+        for table in (_OVR, ALIASES):
+            if n in table and table[n] in known:
+                return table[n]
+        if cand in known:
+            return cand
+        if n in kn:
+            return kn[n]
+    for cand in (name, short):
+        if cand:
+            m = difflib.get_close_matches(norm(cand), list(kn), n=1, cutoff=0.88)
+            if m:
+                return kn[m[0]]
+    return None
 
 
 def referee_key(name: str | None, league: str) -> str | None:

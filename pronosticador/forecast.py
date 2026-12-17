@@ -162,6 +162,9 @@ def fingerprint(out: dict) -> dict:
             f[k] = round(out[k]["mean"], 1)
     if "absences" in out:
         f["abs"] = [out["absences"].get("home_factor"), out["absences"].get("away_factor")]
+    ctx = out.get("context") or {}
+    if ctx:
+        f["rest"] = [ctx.get("rest_home"), ctx.get("rest_away"), ctx.get("europe_home"), ctx.get("europe_away")]
     if "cards" in out:
         f["cards"] = round(out["cards"]["mean"], 1)
         f["referee"] = out["cards"].get("referee")

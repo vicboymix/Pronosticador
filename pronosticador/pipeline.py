@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from . import champions, config, db, fdcouk, fdorg, fpl, highlightly, names, understat
+from . import champions, config, db, fdcouk, fdorg, fpl, highlightly, names, othercomps, understat
 from .evaluation import (calibration_table, fit_calibration, match_metrics, result_dict, summarize,
                          tune, walk_forward)
 from .forecast import LeagueModels, fingerprint, load_params, prepare
@@ -144,6 +144,11 @@ def update() -> dict:
                 except Exception as e:  # noqa: BLE001
                     log.exception("Champions: fallo al actualizar")
                     status["CL"] = {"error": str(e)[:200]}
+        try:
+            known_all = {r[0] for r in con.execute("SELECT home FROM matches UNION SELECT away FROM matches")}
+            status["other_comps"] = othercomps.sync(con, known_all)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Copas: %s", e)
         try:
             status["highlightly"] = highlightly.sync(con)
         except Exception as e:  # noqa: BLE001
@@ -291,25 +296,38 @@ def load_calibration() -> dict:
 def _context(con, m, h: pd.DataFrame, kick: dt.datetime) -> dict:
     ctx = {"derby": frozenset((m["home"], m["away"])) in config.DERBIES}
     for side, tid, team in (("home", m["home_fd_id"], m["home"]), ("away", m["away_fd_id"], m["away"])):
-        last, euro_near = None, False
-        if tid:
-            rows = con.execute("SELECT utc, comp FROM team_games WHERE team_id=?", (tid,)).fetchall()
+        last, euro_near, last_comp = None, False, None
+        rows = list(con.execute("SELECT utc, comp FROM team_games WHERE team_id=?", (tid,)).fetchall()) if tid else []
+        rows += list(con.execute("SELECT utc, comp FROM other_games WHERE team=?", (team,)).fetchall())
+        if rows:
             for r in rows:
                 t = dt.datetime.fromisoformat(r["utc"].replace("Z", "+00:00"))
                 delta = (t - kick).total_seconds() / 86400
                 if delta < -0.25 and (last is None or t > last):
-                    last = t
-                if r["comp"] in config.EUROPE_COMPS and -4 <= delta <= 4 and abs(delta) > 0.25:
+                    last, last_comp = t, r["comp"]
+                if (r["comp"] in config.EUROPE_COMPS or r["comp"] in othercomps.EUROPEAN) and \
+                        -4 <= delta <= 4 and abs(delta) > 0.25:
                     euro_near = True
-        if last is None:
-            past = h[(h["home"] == team) | (h["away"] == team)]
+        # Partidos de liga del histórico (por si no están en el calendario de football-data.org)
+        past = h[(h["home"] == team) | (h["away"] == team)] if len(h) else h
+        if len(past):
             past = past[pd.to_datetime(past["date"]) < pd.Timestamp(kick.date())]
-            if len(past):
-                last = dt.datetime.combine(pd.to_datetime(past["date"].max()).date(), dt.time(18),
-                                           tzinfo=dt.timezone.utc)
+        if len(past):
+            t = dt.datetime.combine(pd.to_datetime(past["date"].max()).date(), dt.time(18), tzinfo=dt.timezone.utc)
+            if last is None or t > last + dt.timedelta(hours=12):
+                last, last_comp = t, "liga"
         ctx[f"rest_{side}"] = round((kick - last).total_seconds() / 86400) if last else None
         ctx[f"europe_{side}"] = euro_near
+        ctx[f"last_comp_{side}"] = othercomps.COMPS.get(last_comp) or (
+            "Champions" if last_comp == "CL" else ("liga" if last_comp else None))
     return ctx
+
+
+def fatigue(rest_days) -> float:
+    """Pequeña penalización de ataque con menos de 4 días de descanso (2 % por día, máximo 6 %)."""
+    if rest_days is None:
+        return 1.0
+    return round(max(0.94, 1 - 0.02 * max(0, 4 - rest_days)), 3)
 
 
 def predict() -> dict:
@@ -335,17 +353,20 @@ def predict() -> dict:
                      "news": r["news"], "share": r["share"], "news_added": r["updated_at"]})
             for m in ups:
                 ref = names.referee_key(m["referee"], league)
+                kick = dt.datetime.fromisoformat(m["kickoff_utc"].replace("Z", "+00:00"))
+                ctx = _context(con, m, h, kick)
                 ah, aa = by_team.get(m["home"], []), by_team.get(m["away"], [])
                 fh = round(fpl.attack_factor(ah), 3) if abs_rows else 1.0
                 fa = round(fpl.attack_factor(aa), 3) if abs_rows else 1.0
-                pay = lm.forecast(m["home"], m["away"], ref, calib_all.get(league), fh, fa)
+                th, ta = fatigue(ctx.get("rest_home")), fatigue(ctx.get("rest_away"))
+                pay = lm.forecast(m["home"], m["away"], ref, calib_all.get(league), fh * th, fa * ta)
                 if abs_rows:
                     key = lambda r: -r["share"]
                     pay["absences"] = {"home": sorted(ah, key=key), "away": sorted(aa, key=key),
                                        "home_factor": fh, "away_factor": fa, "source": "Fantasy Premier League"}
-                    pay["fingerprint"] = fingerprint(pay)
-                kick = dt.datetime.fromisoformat(m["kickoff_utc"].replace("Z", "+00:00"))
-                pay["context"] = _context(con, m, h, kick)
+                ctx["fatigue_home"], ctx["fatigue_away"] = th, ta
+                pay["context"] = ctx
+                pay["fingerprint"] = fingerprint(pay)
                 pay["referee_name"] = m["referee"]
                 pay["generated_at"] = _iso(now)
                 pay["model_version"] = version
@@ -359,13 +380,17 @@ def predict() -> dict:
                           (_iso(now), horizon)).fetchall()
         if ups:
             cm = champions.ChampionsModel(domestic_hists(), now.date(), champions.cl_observed(con))
+            all_dom = pd.concat([d[["date", "home", "away"]] for d in domestic_hists().values()], ignore_index=True)
             version = f"{config.MODEL_VERSION}+{now.date().isoformat()}"
             n_new = 0
             for m in ups:
-                pay = cm.forecast(m["home_div"], m["home"], m["away_div"], m["away"],
-                                  neutral=(m["stage"] == "FINAL"), referee=m["referee"])
                 kick = dt.datetime.fromisoformat(m["kickoff_utc"].replace("Z", "+00:00"))
-                pay["context"] = _context(con, m, pd.DataFrame(columns=["home", "away", "date"]), kick)
+                ctx = _context(con, m, all_dom, kick)
+                th, ta = fatigue(ctx.get("rest_home")), fatigue(ctx.get("rest_away"))
+                ctx["fatigue_home"], ctx["fatigue_away"] = th, ta
+                pay = cm.forecast(m["home_div"], m["home"], m["away_div"], m["away"],
+                                  neutral=(m["stage"] == "FINAL"), referee=m["referee"], mult_h=th, mult_a=ta)
+                pay["context"] = ctx
                 pay["referee_name"] = m["referee"]
                 pay["generated_at"] = _iso(now)
                 pay["model_version"] = version

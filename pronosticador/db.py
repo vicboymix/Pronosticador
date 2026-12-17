@@ -71,6 +71,10 @@ CREATE TABLE IF NOT EXISTS absences (
     chance INTEGER, news TEXT, share REAL, source TEXT, updated_at TEXT,  -- updated_at = fecha de la noticia
     PRIMARY KEY (league, team, player)
 );
+CREATE TABLE IF NOT EXISTS other_games (
+    team TEXT, utc TEXT, comp TEXT,
+    PRIMARY KEY (team, utc, comp)
+);
 CREATE TABLE IF NOT EXISTS team_index (
     fd_id INTEGER PRIMARY KEY, div TEXT, canonical TEXT, fd_name TEXT
 );

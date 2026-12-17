@@ -66,3 +66,19 @@ def test_understat_parse():
     ev = understat.parse_html(html)
     df = understat.to_frame(ev, {"Ath Bilbao", "Betis"})
     assert df.iloc[0]["home"] == "Ath Bilbao" and df.iloc[0]["away"] == "Betis" and df.iloc[0]["hxg"] == 1.5
+
+
+def test_espn_parse_and_match():
+    from pronosticador import names, othercomps
+    data = {"events": [{"date": "2026-12-16T20:00Z", "competitions": [{"competitors": [
+        {"homeAway": "home", "team": {"displayName": "CD Atlético Baleares", "shortDisplayName": "Baleares"}},
+        {"homeAway": "away", "team": {"displayName": "Atlético Madrid", "shortDisplayName": "Atlético"}}]}]}]}
+    ev = othercomps.parse(data)
+    known = {"Ath Madrid", "Barcelona", "Betis"}
+    assert names.match_known(*ev[0]["away"], known) == "Ath Madrid"
+    assert names.match_known(*ev[0]["home"], known) is None
+
+
+def test_fatigue():
+    from pronosticador.pipeline import fatigue
+    assert fatigue(None) == 1.0 and fatigue(7) == 1.0 and fatigue(3) == 0.98 and fatigue(1) == 0.94

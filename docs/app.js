@@ -30,8 +30,9 @@ function card(m) {
   const conf = p.confidence || {};
   const tags = [];
   if (ctx.derby) tags.push("Derbi");
-  if (ctx.rest_home != null && ctx.rest_home < 60) tags.push(`Descanso local: ${ctx.rest_home} d`);
-  if (ctx.rest_away != null && ctx.rest_away < 60) tags.push(`Descanso visitante: ${ctx.rest_away} d`);
+  const restTag = (who, d, comp, f) => `Descanso ${who}: ${d} d${comp ? " (viene de " + comp + ")" : ""}${f && f < 1 ? " · ataque −" + Math.round((1 - f) * 100) + "%" : ""}`;
+  if (ctx.rest_home != null && ctx.rest_home < 60) tags.push(restTag("local", ctx.rest_home, ctx.last_comp_home, ctx.fatigue_home));
+  if (ctx.rest_away != null && ctx.rest_away < 60) tags.push(restTag("visitante", ctx.rest_away, ctx.last_comp_away, ctx.fatigue_away));
   if (ctx.europe_home) tags.push("Local con semana europea");
   if (ctx.europe_away) tags.push("Visitante con semana europea");
   let ref = p.referee_name ? `Árbitro: ${esc(p.referee_name)}` : "Árbitro pendiente";
