@@ -151,3 +151,16 @@ def test_strength_table(tmp_path):
     assert st and sorted(v["rank"] for v in st.values()) == list(range(1, len(st) + 1))
     t = next(iter(st.values()))
     assert len(t["recent"]) == 5 and t["difficulty"] in ("alta", "media", "baja")
+
+
+def test_prediction_checks(tmp_path):
+    p = tmp_path / "c.sqlite"
+    future = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    past = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    with db.connect(p) as con:
+        db.mark_checked(con, "k", future)
+        db.mark_checked(con, "k", future)
+        db.mark_checked(con, "k2", past)   # ya empezado: no se apunta
+        rows = con.execute("SELECT * FROM prediction_checks").fetchall()
+        assert len(rows) == 1 and rows[0]["n_checks"] == 2
+        assert 58 <= db.minutes_before(future, rows[0]["last_checked_utc"]) <= 60

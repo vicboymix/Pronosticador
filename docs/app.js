@@ -8,6 +8,8 @@ const fmtDay = (iso) => new Date(iso).toLocaleDateString("es-ES", { weekday: "lo
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", timeZone: tz });
 const fmtDT = (iso) => new Date(iso).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: tz });
 
+const beforeTxt = (min) => min == null ? "–" : (min < 120 ? `${min} min` : (min < 2880 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} días`));
+
 async function load(name) {
   try {
     const r = await fetch(`data/${name}.json?t=${Date.now()}`);
@@ -132,7 +134,7 @@ function card(m) {
         <table><tr><th colspan="3">${esc(m.home)}</th></tr>${absList(ab.home)}<tr><th colspan="3">${esc(m.away)}</th></tr>${absList(ab.away)}</table>` : ""}
       ${(conf.reasons || []).map((r) => `<p class="muted">${esc(r)}</p>`).join("")}
       <p class="muted">Portería a cero: local ${pct(g.home_cs)} · visitante ${pct(g.away_cs)}</p>
-      <p class="muted">Guardado ${fmtDT(m.frozen_at)} · versión ${esc(p.model_version)} · ${m.versions} versión(es) antes del partido</p>
+      <p class="muted">Guardado ${fmtDT(m.frozen_at)} · versión ${esc(p.model_version)} · ${m.versions} versión(es) antes del partido${m.checked_at ? ` · revisado por última vez ${fmtDT(m.checked_at)}` : ""}</p>
     </details>
   </div>`;
 }
@@ -199,6 +201,7 @@ function renderResults() {
         ${m.first.prediction.corners && p.corners ? `<tr><td>Córners</td><td class="n">${num(m.first.prediction.corners.mean)}</td><td class="n">${num(p.corners.mean)}</td></tr>` : ""}
         ${m.first.prediction.cards && p.cards ? `<tr><td>Tarjetas</td><td class="n">${num(m.first.prediction.cards.mean)}</td><td class="n">${num(p.cards.mean)}</td></tr>` : ""}
       </table><p class="muted">Lo que se evalúa es siempre la versión final, la última guardada antes del inicio.</p></details>` : ""}
+      ${m.checked_min_before != null ? `<p class="muted">${m.late_check ? "⚠️ " : ""}Última revisión ${beforeTxt(m.checked_min_before)} antes del inicio${m.late_check ? ": pudo perderse alguna novedad de última hora (árbitro, bajas)" : ""}. Versión final guardada ${beforeTxt(m.frozen_min_before)} antes.</p>` : ""}
       <div class="muted">Pronóstico congelado ${fmtDT(m.predicted_at)} · modelo ${esc((m.model_version || "").split("+")[0])} · ${leagueName(m.league)}${m.matchday ? " · J" + m.matchday : ""}</div>
     </div>`;
   }).join("");
@@ -256,6 +259,8 @@ function traceability(M) {
     <h3>Por jornada</h3>`;
   html += rounds.length ? `<div class="scroll"><table>${yardHead}${rounds.map((r) => yardRow(`${leagueName(r.league)} ${typeof r.round === "number" ? "J" + r.round : esc(r.round)}`, r)).join("")}</table></div>`
     : `<p class="muted">Aparecerá en cuanto se juegue la primera jornada con pronósticos guardados.</p>`;
+  const ck = M.checks;
+  if (ck && ck.n) html += `<h3>Revisión antes del partido</h3><p class="muted">${ck.near} de ${ck.n} partidos se revisaron en las últimas ${Math.round(ck.late_after_min / 60)} h antes del inicio${ck.late ? `; ${ck.late} se quedaron con la última revisión más lejos (⚠️ en el historial)` : ""}${ck.unknown ? `; ${ck.unknown} sin dato (anteriores a este registro)` : ""}.</p>`;
   const vers = Object.entries(M.versions || {});
   html += `<h3>Por versión del modelo</h3>` + (vers.length ? `<div class="scroll"><table>${yardHead}${vers.map(([v, s]) => yardRow("v" + esc(v), s)).join("")}</table></div>`
     : `<p class="muted">Versión actual: ${esc(M.model_version || "–")}. Cada pronóstico guarda la versión que lo hizo.</p>`);

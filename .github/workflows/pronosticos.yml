@@ -3,7 +3,7 @@ name: Pronósticos
 on:
   schedule:
     - cron: "23 */3 * * *"      # cada 3 horas (UTC)
-    - cron: "*/20 * * * *"      # pasada extra si algún partido empieza en menos de 75 min
+    - cron: "*/15 * * * *"      # pasada extra si algún partido empieza en menos de 75 min (GitHub suele retrasar estos avisos)
   workflow_dispatch:
 
 permissions:
@@ -22,7 +22,7 @@ jobs:
       - name: ¿Partido a punto de empezar?
         id: soon
         run: |
-          if [ "${{ github.event.schedule }}" = "*/20 * * * *" ]; then python3 scripts/soon.py >> "$GITHUB_OUTPUT"; else echo "go=yes" >> "$GITHUB_OUTPUT"; fi
+          if [ "${{ github.event.schedule }}" = "*/15 * * * *" ]; then python3 scripts/soon.py >> "$GITHUB_OUTPUT"; else echo "go=yes" >> "$GITHUB_OUTPUT"; fi
       - if: steps.soon.outputs.go == 'yes'
         uses: actions/setup-python@v5
         with:
