@@ -9,10 +9,11 @@ if not KEY:
     sys.exit("sin clave")
 B = "https://soccer.highlightly.net"
 H = {"x-rapidapi-key": KEY}
-for name in ("Copa del Rey", "FA Cup", "League Cup", "UEFA Europa League", "UEFA Europa Conference League"):
-    d = requests.get(f"{B}/leagues", headers=H, params={"leagueName": name}, timeout=30).json()
-    print("LIGA", name, "->", [(x["id"], x["name"], x["country"]["name"]) for x in d.get("data", [])][:6])
-m = requests.get(f"{B}/matches", headers=H, params={"leagueName": "Copa del Rey", "season": 2026, "limit": 100},
-                 timeout=30).json()
-print("COPA PARTIDOS", m.get("pagination"), [(x["date"][:10], x["homeTeam"]["name"], x["awayTeam"]["name"])
-                                             for x in m.get("data", [])][-5:])
+for params in ({"countryName": "England"}, {"countryName": "World", "limit": 100}):
+    r = requests.get(f"{B}/leagues", headers=H, params=params, timeout=30)
+    d = r.json() if r.ok else {}
+    print("LIGAS", params, r.status_code, [(x["id"], x["name"]) for x in d.get("data", [])][:60])
+r = requests.get(f"{B}/matches", headers=H, params={"leagueName": "Copa del Rey", "date": "2026-12-16", "season": 2026},
+                 timeout=30)
+d = r.json() if r.ok else {}
+print("COPA", r.status_code, [(x["date"][:16], x["homeTeam"]["name"], x["awayTeam"]["name"]) for x in d.get("data", [])][:20])
