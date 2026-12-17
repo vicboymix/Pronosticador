@@ -165,7 +165,7 @@ def domestic_hists() -> dict[str, pd.DataFrame]:
 
 def _update_champions(con, cl: list[dict], now: str) -> dict:
     hists = domestic_hists()
-    stamp = config.RAW_DIR / "team_index.stamp"
+    stamp = config.RAW_DIR / "team_index_v2.stamp"
     n_idx = con.execute("SELECT COUNT(*) FROM team_index").fetchone()[0]
     import time as _t
     if n_idx == 0 or not stamp.exists() or _t.time() - stamp.stat().st_mtime > 7 * 86400:

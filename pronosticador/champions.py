@@ -34,6 +34,7 @@ def refresh_team_index(con, hists: dict[str, pd.DataFrame]) -> int:
     """Asocia cada equipo de football-data.org con su liga y su nombre en football-data.co.uk."""
     cur = config.season_start_year(dt.date.today())
     n = 0
+    con.execute("DELETE FROM team_index WHERE div IS NULL")   # se vuelven a intentar
     for div, code in config.DOMESTIC.items():
         if not code or div not in hists:
             continue
@@ -50,6 +51,16 @@ def refresh_team_index(con, hists: dict[str, pd.DataFrame]) -> int:
 def _resolve_unknown(con, tid, name, short, hists) -> tuple[str | None, str]:
     """Equipo de la Champions de una liga sin calendario en football-data.org: busca por nombre."""
     cur = config.season_start_year(dt.date.today())
+    for div in config.DOMESTIC:
+        if div not in hists:
+            continue
+        h = hists[div]
+        known = set(h.loc[h["season"] >= cur - 1, "home"])
+        alias = names.ALIASES.get(names.norm(name)) or (names.ALIASES.get(names.norm(short)) if short else None)
+        if alias and alias in known:
+            con.execute("INSERT OR REPLACE INTO team_index(fd_id, div, canonical, fd_name) VALUES (?,?,?,?)",
+                        (tid, div, alias, name))
+            return div, alias
     best, best_div, best_score = None, None, 0.0
     for div, code in config.DOMESTIC.items():
         if code or div not in hists:
