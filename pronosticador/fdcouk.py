@@ -130,6 +130,11 @@ def parse_csv(path: Path, div: str, season_year: int | None = None, fixtures: bo
     out["m_u25"] = first("Max<2.5", "BbMx<2.5").values
     out["a_o25"] = first("Avg>2.5", "BbAv>2.5").values
     out["a_u25"] = first("Avg<2.5", "BbAv<2.5").values
+    out["mc_h"] = first("MaxCH").values
+    out["mc_d"] = first("MaxCD").values
+    out["mc_a"] = first("MaxCA").values
+    out["mc_o25"] = first("MaxC>2.5").values
+    out["mc_u25"] = first("MaxC<2.5").values
     # Cuotas de apertura (para fixtures futuros)
     out["o_h"] = first("AvgH", "PSH", "B365H").values
     out["o_d"] = first("AvgD", "PSD", "B365D").values
