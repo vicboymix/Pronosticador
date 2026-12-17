@@ -74,3 +74,9 @@ def season_code(start_year: int) -> str:
 
 def season_label(start_year: int) -> str:
     return f"{start_year}-{(start_year + 1) % 100:02d}"
+
+
+# Cuotas y apuestas de valor: desactivado por decisión de Victor (primero pulir los pronósticos).
+# Además, las condiciones de Highlightly prohíben usar sus datos para apuestas: no reactivar
+# mientras Highlightly alimente el modelo. El código se conserva en odds.py y value.py.
+VALUE_ENABLED = False

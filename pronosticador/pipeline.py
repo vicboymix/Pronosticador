@@ -149,10 +149,14 @@ def update() -> dict:
             status["other_comps"] = othercomps.sync(con, known_all)
         except Exception as e:  # noqa: BLE001
             log.warning("Copas: %s", e)
-        try:
-            status["odds"] = odds.sync(con)
-        except Exception as e:  # noqa: BLE001
-            log.warning("Cuotas: %s", e)
+        if config.VALUE_ENABLED:
+            try:
+                status["odds"] = odds.sync(con)
+            except Exception as e:  # noqa: BLE001
+                log.warning("Cuotas: %s", e)
+        else:
+            con.execute("DELETE FROM odds")
+            con.execute("DELETE FROM value_picks")
         try:
             status["highlightly"] = highlightly.sync(con)
         except Exception as e:  # noqa: BLE001
@@ -403,7 +407,8 @@ def predict() -> dict:
                 n_new += db.add_prediction(con, m["match_key"], m["kickoff_utc"], version, m["referee"], pay)
             out["CL"] = {"upcoming": len(ups), "new_versions": n_new, "fit_matches": cm.n_fit,
                          "calibration": cm.calib}
-        out["value_picks"] = record_value_picks(con)
+        if config.VALUE_ENABLED:
+            out["value_picks"] = record_value_picks(con)
     return out
 
 
@@ -501,28 +506,30 @@ def backtest(do_tune: bool = False, n_seasons: int = 3) -> dict:
                 rows.append(match_metrics(pay, res))
                 records.append((pay, res))
             calib_out[lg] = fit_calibration(records)
-            # Valor: apuestas que el modelo habría marcado con la mejor cuota disponible antes del partido
-            blend = value.fit_blend(records)
-            vb = []
-            for pay, res in records:
-                offers = value.offers_from_row(res)
-                for o in value.evaluate(pay, [x for x in offers if x["market"] == "1x2"], blend["1x2"]) + \
-                        value.evaluate(pay, [x for x in offers if x["market"] == "totals"], blend["totals"]):
-                    if o["value"]:
-                        w = value.won(o["market"], o["selection"], o["line"], res)
-                        if w is not None:
-                            vb.append({**o, "won": w})
-            buckets = {"5-10%": (0.05, 0.10), "10-20%": (0.10, 0.20), "20%+": (0.20, 99)}
-            raw_vb = []
-            for pay, res in records:
-                for o in value.evaluate(pay, value.offers_from_row(res)):
-                    if o["value"]:
-                        w = value.won(o["market"], o["selection"], o["line"], res)
-                        if w is not None:
-                            raw_vb.append({**o, "won": w})
-            val = {"blend": blend, "model_only": value.settle(raw_vb), "all": value.settle(vb),
-                   "by_edge": {k: value.settle([b for b in vb if lo <= b["edge"] < hi]) for k, (lo, hi) in buckets.items()},
-                   "by_market": {m: value.settle([b for b in vb if b["market"] == m]) for m in ("1x2", "totals")}}
+            val = None
+            if config.VALUE_ENABLED:
+                # Valor: apuestas que el modelo habría marcado con la mejor cuota disponible antes del partido
+                blend = value.fit_blend(records)
+                vb = []
+                for pay, res in records:
+                    offers = value.offers_from_row(res)
+                    for o in value.evaluate(pay, [x for x in offers if x["market"] == "1x2"], blend["1x2"]) + \
+                            value.evaluate(pay, [x for x in offers if x["market"] == "totals"], blend["totals"]):
+                        if o["value"]:
+                            w = value.won(o["market"], o["selection"], o["line"], res)
+                            if w is not None:
+                                vb.append({**o, "won": w})
+                buckets = {"5-10%": (0.05, 0.10), "10-20%": (0.10, 0.20), "20%+": (0.20, 99)}
+                raw_vb = []
+                for pay, res in records:
+                    for o in value.evaluate(pay, value.offers_from_row(res)):
+                        if o["value"]:
+                            w = value.won(o["market"], o["selection"], o["line"], res)
+                            if w is not None:
+                                raw_vb.append({**o, "won": w})
+                val = {"blend": blend, "model_only": value.settle(raw_vb), "all": value.settle(vb),
+                       "by_edge": {k: value.settle([b for b in vb if lo <= b["edge"] < hi]) for k, (lo, hi) in buckets.items()},
+                       "by_market": {m: value.settle([b for b in vb if b["market"] == m]) for m in ("1x2", "totals")}}
             by_season = {}
             for s in seasons:
                 sel = [m for (r, _), m in zip(recs, rows) if int(r.season) == s]
@@ -588,7 +595,8 @@ def build_site(status: dict | None = None) -> None:
                              "matchday": m["matchday"], "home": m["home"], "away": m["away"],
                              "referee": m["referee"], "versions": n_versions,
                              "frozen_at": p["created_at"], "prediction": _round_tree(pay),
-                             "odds": _round_tree([_odds_out(v) for v in match_value(con, m, pay, blends)])})
+                             "odds": _round_tree([_odds_out(v) for v in match_value(con, m, pay, blends)])
+                             if config.VALUE_ENABLED else []})
             for v in upcoming[-1]["odds"]:
                 if v["value"]:
                     value_day.append({"key": m["match_key"], "league": m["league"], "kickoff": m["kickoff_utc"],
@@ -634,12 +642,12 @@ def build_site(status: dict | None = None) -> None:
         bt = json.loads(p.read_text())
     leagues = {k: {"name": v["name"], "flag": v["flag"]} for k, v in {**config.LEAGUES, **config.CUPS}.items()}
     _dump("upcoming.json", {"generated_at": _iso(now), "leagues": leagues, "matches": upcoming,
-                            "value": value_day, "value_rules": {"min_edge": value.MIN_EDGE, "min_prob": value.MIN_PROB,
-                                                                "max_price": value.MAX_PRICE}})
+                            **({"value": value_day, "value_rules": {"min_edge": value.MIN_EDGE, "min_prob": value.MIN_PROB,
+                                                                    "max_price": value.MAX_PRICE}} if config.VALUE_ENABLED else {})})
     _dump("history.json", {"generated_at": _iso(now), "leagues": leagues, "matches": history_out})
     _dump("metrics.json", {"generated_at": _iso(now), "leagues": leagues, "live": _round_tree(live),
                            "backtest": _round_tree(bt), "predictions_stored": n_preds,
-                           "live_value": _round_tree(live_value)})
+                           **({"live_value": _round_tree(live_value)} if config.VALUE_ENABLED else {})})
     st_path = config.SITE_DATA_DIR / "status.json"
     st = json.loads(st_path.read_text()) if st_path.exists() else {}
     st.update({"last_run": _iso(now), "model_version": config.MODEL_VERSION,

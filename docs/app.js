@@ -128,7 +128,7 @@ function renderUpcoming() {
   const el = document.getElementById("proximos");
   const ms = (S.data.upcoming?.matches || []).filter((m) => !S.league || m.league === S.league);
   if (!ms.length) { el.innerHTML = `<div class="empty">No hay partidos en los próximos días.</div>`; return; }
-  let html = valueSection(), day = "";
+  let html = S.data.upcoming?.value_rules ? valueSection() : "", day = "";
   for (const m of ms) {
     const d = fmtDay(m.kickoff);
     if (d !== day) { html += `<div class="day">${d}</div>`; day = d; }
@@ -224,7 +224,7 @@ function renderMetrics() {
     html += calibTable(L.calibration?.["corners_over_9.5"], "más de 9,5 córners");
     html += calibTable(L.calibration?.["cards_over_4.5"], "más de 4,5 tarjetas");
   }
-  html += valueMetrics(M, codes);
+  if (M.live_value) html += valueMetrics(M, codes);
   el.innerHTML = html;
 }
 
