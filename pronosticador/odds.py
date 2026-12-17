@@ -40,6 +40,14 @@ def _save_state(s: dict) -> None:
     STATE.write_text(json.dumps(s))
 
 
+# Las bolsas de apuestas cobran comisión sobre la ganancia: su cuota real es menor que la anunciada.
+EXCHANGE_COMMISSION = {"betfair_ex_eu": 0.05, "betfair_ex_uk": 0.05, "matchbook": 0.02, "smarkets": 0.02}
+
+
+def net_price(price: float, commission: float) -> float:
+    return 1 + (price - 1) * (1 - commission)
+
+
 def _summarize(prices: dict[str, float]) -> dict:
     """prices: casa -> cuota."""
     if not prices:
@@ -73,6 +81,9 @@ class TheOddsAPI:
             sel: dict[tuple, dict[str, float]] = {}
             for bk in ev.get("bookmakers", []):
                 title = bk.get("title") or bk.get("key")
+                comm = EXCHANGE_COMMISSION.get(bk.get("key", ""), 0.0)
+                if comm:
+                    title = f"{title} (bolsa, neto de comisión)"
                 for mk in bk.get("markets", []):
                     for oc in mk.get("outcomes", []):
                         if mk["key"] == "h2h":
@@ -82,7 +93,7 @@ class TheOddsAPI:
                             k = ("totals", oc["name"].lower(), float(oc["point"]))
                         else:
                             continue
-                        sel.setdefault(k, {})[title] = float(oc["price"])
+                        sel.setdefault(k, {})[title] = round(net_price(float(oc["price"]), comm), 3)
             out.append({"utc": ev["commence_time"], "home": ev["home_team"], "away": ev["away_team"],
                         "offers": [{"market": m, "selection": s, "line": l, **_summarize(p)}
                                    for (m, s, l), p in sel.items()]})
@@ -133,7 +144,7 @@ def sync(con) -> dict:
         known = {r[0] for r in con.execute("SELECT home FROM matches WHERE league=? UNION "
                                            "SELECT away FROM matches WHERE league=?", (league, league))}
         for prov in PROVIDERS:
-            sk = f"{prov.name}:{league}"
+            sk = f"v2:{prov.name}:{league}"
             if prov.name == "The Odds API" and now - state.get(sk, 0) < REFRESH_HOURS * 3600:
                 stats[league] = "reciente"
                 break
@@ -146,6 +157,7 @@ def sync(con) -> dict:
                 home = names.match_known(ev["home"], None, known)
                 away = names.match_known(ev["away"], None, known)
                 if not home or not away:
+                    log.info("Cuotas sin emparejar (%s): %s - %s", league, ev["home"], ev["away"])
                     continue
                 m = con.execute("SELECT match_key, kickoff_utc FROM matches WHERE league=? AND home=? AND away=? "
                                 "AND kickoff_utc > ?", (league, home, away, db.now_utc())).fetchone()

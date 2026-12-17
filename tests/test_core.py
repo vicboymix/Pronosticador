@@ -131,3 +131,8 @@ def test_odds_api_parse_and_value(tmp_path, monkeypatch):
         assert abs(sum(v for k, v in mk.items() if k[0] == "1x2") - 1) < 1e-9
         monkeypatch.setattr(pipeline, "_blends", lambda: {"SP1": {"1x2": 1.0, "totals": 1.0}})
         assert pipeline.record_value_picks(con) >= 1
+
+
+def test_exchange_commission():
+    from pronosticador import odds
+    assert abs(odds.net_price(3.0, 0.05) - 2.9) < 1e-9
