@@ -63,6 +63,15 @@ def competition_matches(code: str, season: int | None = None) -> list[dict]:
             "away_short": (m.get("awayTeam") or {}).get("shortName"),
             "hg": ft.get("home"),
             "ag": ft.get("away"),
+            "ht_h": ((m.get("score") or {}).get("halfTime") or {}).get("home"),
+            "ht_a": ((m.get("score") or {}).get("halfTime") or {}).get("away"),
             "referee": refs[0] if refs else None,
         })
     return out
+
+
+def competition_teams(code: str) -> list[dict]:
+    data = _get(f"/competitions/{code}/teams")
+    if not data:
+        return []
+    return [{"id": t.get("id"), "name": t.get("name"), "short": t.get("shortName")} for t in data.get("teams", [])]

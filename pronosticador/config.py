@@ -22,7 +22,21 @@ LEAGUES = {
     "SP1": {"name": "LaLiga", "fdorg": "PD", "flag": "🇪🇸", "tz": "Europe/Madrid"},
     "E0": {"name": "Premier League", "fdorg": "PL", "flag": "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "tz": "Europe/London"},
 }
-EUROPE_COMPS = ["CL"]  # para detectar semana europea (calendario de football-data.org)
+EUROPE_COMPS = ["CL"]
+
+# Champions: se pronostica con la fuerza de cada equipo en su liga + el nivel de su liga
+CUPS = {"CL": {"name": "Champions League", "fdorg": "CL", "flag": "🏆"}}
+# Ligas de origen de los equipos europeos (football-data.co.uk) -> código football-data.org (si lo hay)
+DOMESTIC = {
+    "E0": "PL", "SP1": "PD", "D1": "BL1", "I1": "SA", "F1": "FL1", "N1": "DED", "P1": "PPL",
+    "B1": None, "T1": None, "SC0": None, "G1": None,
+}
+# Nivel previo de cada liga (escala logarítmica de goles, Inglaterra = 0). Se reajusta con los
+# partidos europeos de la temporada; esto solo es el punto de partida.
+LEAGUE_STRENGTH_PRIOR = {
+    "E0": 0.0, "SP1": -0.08, "D1": -0.12, "I1": -0.12, "F1": -0.22, "P1": -0.30, "N1": -0.32,
+    "B1": -0.42, "T1": -0.45, "SC0": -0.55, "G1": -0.55, "OTHER": -0.60,
+}  # para detectar semana europea (calendario de football-data.org)
 
 # Temporadas de histórico que se descargan (además de la actual)
 HISTORY_SEASONS = 6

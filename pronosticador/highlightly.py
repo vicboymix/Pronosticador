@@ -25,6 +25,7 @@ DIR = config.RAW_DIR / "highlightly"
 STATS = {
     "Expected Goals": "xg", "Corners": "corners", "Yellow cards": "yellow", "Red cards": "red",
     "Shots on target": "sot", "Goalkeeper saves": "saves", "Fouls": "fouls", "Possession": "possession",
+    "Shots off target": "soff", "Blocked shots": "sblk",
 }
 
 

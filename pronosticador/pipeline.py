@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from . import config, db, fdcouk, fdorg, fpl, highlightly, names, understat
+from . import champions, config, db, fdcouk, fdorg, fpl, highlightly, names, understat
 from .evaluation import (calibration_table, fit_calibration, match_metrics, result_dict, summarize,
                          tune, walk_forward)
 from .forecast import LeagueModels, fingerprint, load_params, prepare
@@ -128,12 +128,22 @@ def update() -> dict:
                                          "last_history_date": str(h["date"].max()),
                                          "source": "football-data.org" if got_fdorg else "football-data.co.uk/fixtures"}
         if config.FDORG_TOKEN:
+            cl = []
             for comp in config.EUROPE_COMPS:
-                for m in fdorg.competition_matches(comp):
+                ms = fdorg.competition_matches(comp)
+                if comp == "CL":
+                    cl = ms
+                for m in ms:
                     for tid in (m["home_id"], m["away_id"]):
                         if tid and m["utc"]:
                             con.execute("INSERT OR REPLACE INTO team_games(fd_id, team_id, utc, comp) VALUES (?,?,?,?)",
                                         (m["fd_id"], tid, m["utc"], comp))
+            if cl:
+                try:
+                    status["CL"] = _update_champions(con, cl, now)
+                except Exception as e:  # noqa: BLE001
+                    log.exception("Champions: fallo al actualizar")
+                    status["CL"] = {"error": str(e)[:200]}
         try:
             status["highlightly"] = highlightly.sync(con)
         except Exception as e:  # noqa: BLE001
@@ -142,6 +152,61 @@ def update() -> dict:
         log.info("highlightly: %s", status["highlightly"])
     status["unmapped_teams"] = sorted(names.UNMAPPED)
     return status
+
+
+_DOM: dict[str, pd.DataFrame] = {}
+
+
+def domestic_hists() -> dict[str, pd.DataFrame]:
+    if not _DOM:
+        _DOM.update(champions.domestic_histories({lg: history(lg, download=False) for lg in config.LEAGUES}))
+    return _DOM
+
+
+def _update_champions(con, cl: list[dict], now: str) -> dict:
+    hists = domestic_hists()
+    stamp = config.RAW_DIR / "team_index.stamp"
+    n_idx = con.execute("SELECT COUNT(*) FROM team_index").fetchone()[0]
+    import time as _t
+    if n_idx == 0 or not stamp.exists() or _t.time() - stamp.stat().st_mtime > 7 * 86400:
+        champions.refresh_team_index(con, hists)
+        stamp.parent.mkdir(parents=True, exist_ok=True)
+        stamp.touch()
+    n, n_out = 0, 0
+    for m in cl:
+        if not m["utc"] or not m["home_id"] or not m["away_id"]:
+            continue
+        _, home = champions.team_of(con, m["home_id"], m["home_name"], m["home_short"], hists)
+        _, away = champions.team_of(con, m["away_id"], m["away_name"], m["away_short"], hists)
+        kick = dt.datetime.fromisoformat(m["utc"].replace("Z", "+00:00"))
+        season = config.season_start_year(kick.date())
+        _upsert_match(con, "CL", season, m["matchday"], m["utc"], home, away, m["home_id"], m["away_id"],
+                      m["status"], m["referee"], "football-data.org", m["hg"], m["ag"], now)
+        key = db.match_key("CL", season, home, away)
+        con.execute("UPDATE matches SET stage=? WHERE match_key=? AND stage IS NOT ?", (m["stage"], key, m["stage"]))
+        n += 1
+        if m["status"] in FINISHED and m["hg"] is not None:
+            row = con.execute("SELECT * FROM matches WHERE match_key=?", (key,)).fetchone()
+            st = champions._hl_stats(row)
+            res = {"hg": m["hg"], "ag": m["ag"], "hthg": m["ht_h"], "htag": m["ht_a"]}
+            for k in ("hc", "ac", "hk", "ak", "hr", "ar", "hst", "ast", "hxg", "axg"):
+                v = st.get(k)
+                res[k] = (float(v) if k.endswith("xg") else int(v)) if v is not None else None
+            if st.get("hs_tot") is not None:
+                res["hs"], res["as_"] = int(st["hs_tot"]), int(st["as_tot"])
+            src = "football-data.org+highlightly" if st else "football-data.org"
+            cols = ["hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst", "ast", "hthg", "htag",
+                    "hxg", "axg"]
+            old = con.execute("SELECT * FROM outcomes WHERE match_key=?", (key,)).fetchone()
+            if old is not None and old["source"] == src and all(old[c] == res.get(c) for c in cols):
+                continue
+            con.execute(f"INSERT OR REPLACE INTO outcomes(match_key, {', '.join(cols)}, source, updated_at) "
+                        f"VALUES (?, {', '.join('?' * len(cols))}, ?, ?)",
+                        [key] + [res.get(c) for c in cols] + [src, now])
+            n_out += 1
+    unk = con.execute("SELECT COUNT(*) FROM team_index t JOIN team_games g ON g.team_id=t.fd_id "
+                      "WHERE g.comp='CL' AND t.div IS NULL").fetchone()[0]
+    return {"matches": n, "outcomes": n_out, "teams_without_league_data": unk}
 
 
 def _upsert_match(con, league, season, matchday, utc, home, away, hid, aid, status, referee, src, hg, ag, now):
@@ -286,6 +351,29 @@ def predict() -> dict:
                 pay["model_version"] = version
                 n_new += db.add_prediction(con, m["match_key"], m["kickoff_utc"], version, m["referee"], pay)
             out[league] = {"upcoming": len(ups), "new_versions": n_new}
+        ups = con.execute("SELECT m.*, th.div AS home_div, ta.div AS away_div FROM matches m "
+                          "LEFT JOIN team_index th ON th.fd_id=m.home_fd_id "
+                          "LEFT JOIN team_index ta ON ta.fd_id=m.away_fd_id "
+                          "WHERE m.league='CL' AND m.kickoff_utc > ? AND m.kickoff_utc <= ? AND "
+                          "(m.status IS NULL OR m.status IN ('SCHEDULED','TIMED')) ORDER BY m.kickoff_utc",
+                          (_iso(now), horizon)).fetchall()
+        if ups:
+            cm = champions.ChampionsModel(domestic_hists(), now.date(), champions.cl_observed(con))
+            version = f"{config.MODEL_VERSION}+{now.date().isoformat()}"
+            n_new = 0
+            for m in ups:
+                pay = cm.forecast(m["home_div"], m["home"], m["away_div"], m["away"],
+                                  neutral=(m["stage"] == "FINAL"), referee=m["referee"])
+                kick = dt.datetime.fromisoformat(m["kickoff_utc"].replace("Z", "+00:00"))
+                pay["context"] = _context(con, m, pd.DataFrame(columns=["home", "away", "date"]), kick)
+                pay["referee_name"] = m["referee"]
+                pay["generated_at"] = _iso(now)
+                pay["model_version"] = version
+                pay["cl_levels"] = {k: round(v, 3) for k, v in cm.params["att"].items()}
+                pay["fingerprint"] = fingerprint(pay)
+                n_new += db.add_prediction(con, m["match_key"], m["kickoff_utc"], version, m["referee"], pay)
+            out["CL"] = {"upcoming": len(ups), "new_versions": n_new, "fit_matches": cm.n_fit,
+                         "calibration": cm.calib}
     return out
 
 
@@ -429,7 +517,7 @@ def build_site(status: dict | None = None) -> None:
     p = config.DATA_DIR / "backtest_summary.json"
     if p.exists():
         bt = json.loads(p.read_text())
-    leagues = {k: {"name": v["name"], "flag": v["flag"]} for k, v in config.LEAGUES.items()}
+    leagues = {k: {"name": v["name"], "flag": v["flag"]} for k, v in {**config.LEAGUES, **config.CUPS}.items()}
     _dump("upcoming.json", {"generated_at": _iso(now), "leagues": leagues, "matches": upcoming})
     _dump("history.json", {"generated_at": _iso(now), "leagues": leagues, "matches": history_out})
     _dump("metrics.json", {"generated_at": _iso(now), "leagues": leagues, "live": _round_tree(live),

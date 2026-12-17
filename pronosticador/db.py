@@ -71,6 +71,9 @@ CREATE TABLE IF NOT EXISTS absences (
     chance INTEGER, news TEXT, share REAL, source TEXT, updated_at TEXT,  -- updated_at = fecha de la noticia
     PRIMARY KEY (league, team, player)
 );
+CREATE TABLE IF NOT EXISTS team_index (
+    fd_id INTEGER PRIMARY KEY, div TEXT, canonical TEXT, fd_name TEXT
+);
 CREATE TABLE IF NOT EXISTS team_games (
     fd_id INTEGER, team_id INTEGER, utc TEXT, comp TEXT,
     PRIMARY KEY (fd_id, team_id)
@@ -97,7 +100,8 @@ def connect(path=None):
         con.close()
 
 
-MIGRATIONS = {"outcomes": ["hs", "as_", "hst", "ast", "hthg", "htag", "hxg REAL", "axg REAL"]}
+MIGRATIONS = {"outcomes": ["hs", "as_", "hst", "ast", "hthg", "htag", "hxg REAL", "axg REAL"],
+              "matches": ["stage TEXT"]}
 
 
 def _migrate(con) -> None:
