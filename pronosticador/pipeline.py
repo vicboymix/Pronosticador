@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from . import champions, config, db, value, fdcouk, fdorg, fpl, highlightly, names, othercomps, understat
+from . import champions, config, db, odds, value, fdcouk, fdorg, fpl, highlightly, names, othercomps, understat
 from .evaluation import (calibration_table, fit_calibration, match_metrics, result_dict, summarize,
                          tune, walk_forward)
 from .forecast import LeagueModels, fingerprint, load_params, prepare
@@ -149,6 +149,10 @@ def update() -> dict:
             status["other_comps"] = othercomps.sync(con, known_all)
         except Exception as e:  # noqa: BLE001
             log.warning("Copas: %s", e)
+        try:
+            status["odds"] = odds.sync(con)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Cuotas: %s", e)
         try:
             status["highlightly"] = highlightly.sync(con)
         except Exception as e:  # noqa: BLE001
@@ -399,7 +403,53 @@ def predict() -> dict:
                 n_new += db.add_prediction(con, m["match_key"], m["kickoff_utc"], version, m["referee"], pay)
             out["CL"] = {"upcoming": len(ups), "new_versions": n_new, "fit_matches": cm.n_fit,
                          "calibration": cm.calib}
+        out["value_picks"] = record_value_picks(con)
     return out
+
+
+def _blends() -> dict:
+    p = config.DATA_DIR / "backtest_summary.json"
+    out = {}
+    if p.exists():
+        bt = json.loads(p.read_text())
+        for lg, v in bt.get("leagues", {}).items():
+            b = (v.get("value") or {}).get("blend") or {}
+            out[lg] = {"1x2": b.get("1x2", 0.5), "totals": b.get("totals", 0.5)}
+    out.setdefault("CL", out.get("E0", {"1x2": 0.5, "totals": 0.5}))
+    return out
+
+
+def match_value(con, m, pay: dict, blends: dict) -> list[dict]:
+    # solo líneas .5 (sin devolución por empate, se liquidan sin ambigüedad)
+    offers = [o for o in odds.offers_for(con, m["match_key"]) if o["line"] is None or o["line"] % 1 == 0.5]
+    b = blends.get(m["league"], {"1x2": 0.5, "totals": 0.5})
+    res = []
+    for market in ("1x2", "totals"):
+        res += value.evaluate(pay, [o for o in offers if o["market"] == market], b[market])
+    return res
+
+
+def record_value_picks(con) -> int:
+    """Guarda las apuestas de valor de los próximos partidos (se actualizan hasta el inicio)."""
+    now = db.now_utc()
+    blends = _blends()
+    n = 0
+    ups = con.execute("SELECT * FROM matches WHERE kickoff_utc > ?", (now,)).fetchall()
+    for m in ups:
+        p = db.latest_prediction(con, m["match_key"])
+        if p is None:
+            continue
+        vals = match_value(con, m, json.loads(p["payload"]), blends)
+        con.execute("DELETE FROM value_picks WHERE match_key=? AND kickoff_utc > ?", (m["match_key"], now))
+        for v in vals:
+            if v["value"]:
+                con.execute("INSERT OR REPLACE INTO value_picks VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                            (m["match_key"], v["market"], v["selection"], v["line"] if v["line"] is not None else -1,
+                             v["best"], v["best_book"], round(v["p"], 4), round(v["p_model"], 4) if v.get("p_model") else None,
+                             round(v["edge"], 4), round(v["vs_avg"], 4) if v.get("vs_avg") is not None else None,
+                             m["kickoff_utc"], now))
+                n += 1
+    return n
 
 
 # ------------------------------------------------------------------ evaluación
@@ -526,7 +576,8 @@ def build_site(status: dict | None = None) -> None:
                           "ORDER BY kickoff_utc",
                           (_iso(now - dt.timedelta(hours=3)), _iso(now + dt.timedelta(days=config.HORIZON_DAYS)))
                           ).fetchall()
-        upcoming = []
+        upcoming, value_day = [], []
+        blends = _blends()
         for m in ups:
             p = db.latest_prediction(con, m["match_key"])
             if p is None:
@@ -536,7 +587,24 @@ def build_site(status: dict | None = None) -> None:
             upcoming.append({"key": m["match_key"], "league": m["league"], "kickoff": m["kickoff_utc"],
                              "matchday": m["matchday"], "home": m["home"], "away": m["away"],
                              "referee": m["referee"], "versions": n_versions,
-                             "frozen_at": p["created_at"], "prediction": _round_tree(pay)})
+                             "frozen_at": p["created_at"], "prediction": _round_tree(pay),
+                             "odds": _round_tree([_odds_out(v) for v in match_value(con, m, pay, blends)])})
+            for v in upcoming[-1]["odds"]:
+                if v["value"]:
+                    value_day.append({"key": m["match_key"], "league": m["league"], "kickoff": m["kickoff_utc"],
+                                      "home": m["home"], "away": m["away"], **v})
+        value_day.sort(key=lambda v: -v["edge"])
+        picks = con.execute("SELECT v.*, o.hg, o.ag, m.league FROM value_picks v JOIN outcomes o USING(match_key) "
+                            "JOIN matches m USING(match_key) WHERE v.kickoff_utc < ?", (_iso(now),)).fetchall()
+        live_value = {}
+        for r in picks:
+            w = value.won(r["market"], r["selection"], None if r["line"] == -1 else r["line"],
+                          {"hg": r["hg"], "ag": r["ag"]})
+            if w is None:
+                continue
+            for lg in (r["league"], "ALL"):
+                live_value.setdefault(lg, []).append({"won": w, "best": r["price"]})
+        live_value = {lg: value.settle(b) for lg, b in live_value.items()}
         hist_rows = con.execute(
             "SELECT e.*, m.league, m.kickoff_utc, m.home, m.away, m.referee, p.payload, p.created_at AS pred_at, "
             "o.hg, o.ag, o.hc, o.ac, o.hk, o.ak, o.hr, o.ar, o.hs, o.as_, o.hst, o.ast, o.hthg, o.htag, o.hxg, o.axg "
@@ -565,10 +633,13 @@ def build_site(status: dict | None = None) -> None:
     if p.exists():
         bt = json.loads(p.read_text())
     leagues = {k: {"name": v["name"], "flag": v["flag"]} for k, v in {**config.LEAGUES, **config.CUPS}.items()}
-    _dump("upcoming.json", {"generated_at": _iso(now), "leagues": leagues, "matches": upcoming})
+    _dump("upcoming.json", {"generated_at": _iso(now), "leagues": leagues, "matches": upcoming,
+                            "value": value_day, "value_rules": {"min_edge": value.MIN_EDGE, "min_prob": value.MIN_PROB,
+                                                                "max_price": value.MAX_PRICE}})
     _dump("history.json", {"generated_at": _iso(now), "leagues": leagues, "matches": history_out})
     _dump("metrics.json", {"generated_at": _iso(now), "leagues": leagues, "live": _round_tree(live),
-                           "backtest": _round_tree(bt), "predictions_stored": n_preds})
+                           "backtest": _round_tree(bt), "predictions_stored": n_preds,
+                           "live_value": _round_tree(live_value)})
     st_path = config.SITE_DATA_DIR / "status.json"
     st = json.loads(st_path.read_text()) if st_path.exists() else {}
     st.update({"last_run": _iso(now), "model_version": config.MODEL_VERSION,
@@ -576,6 +647,12 @@ def build_site(status: dict | None = None) -> None:
     if status:
         st["update"] = status
     _dump("status.json", st)
+
+
+def _odds_out(v: dict) -> dict:
+    keep = ("market", "selection", "line", "label", "best", "best_book", "avg", "pinnacle", "n_books", "source",
+            "taken_at", "p", "p_model", "p_market", "fair", "edge", "vs_avg", "value")
+    return {k: v.get(k) for k in keep}
 
 
 def _round_tree(x):

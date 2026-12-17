@@ -82,3 +82,52 @@ def test_espn_parse_and_match():
 def test_fatigue():
     from pronosticador.pipeline import fatigue
     assert fatigue(None) == 1.0 and fatigue(7) == 1.0 and fatigue(3) == 0.98 and fatigue(1) == 0.94
+
+
+def test_odds_api_parse_and_value(tmp_path, monkeypatch):
+    import datetime as dt
+    import json
+    from pronosticador import db, odds, pipeline, value
+
+    ko = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    ev = [{"commence_time": ko, "home_team": "Real Madrid", "away_team": "Barcelona", "bookmakers": [
+        {"title": "Pinnacle", "markets": [
+            {"key": "h2h", "outcomes": [{"name": "Real Madrid", "price": 2.0}, {"name": "Barcelona", "price": 3.6},
+                                        {"name": "Draw", "price": 3.9}]},
+            {"key": "totals", "outcomes": [{"name": "Over", "point": 2.5, "price": 1.8},
+                                           {"name": "Under", "point": 2.5, "price": 2.05}]}]},
+        {"title": "Bet365", "markets": [
+            {"key": "h2h", "outcomes": [{"name": "Real Madrid", "price": 2.3}, {"name": "Barcelona", "price": 3.3},
+                                        {"name": "Draw", "price": 3.7}]}]}]}]
+
+    class R:
+        status_code = 200
+        headers = {"x-requests-remaining": "490"}
+        def raise_for_status(self): pass
+        def json(self): return ev
+
+    monkeypatch.setenv("ODDS_API_KEY", "x")
+    monkeypatch.setattr(odds.requests, "get", lambda *a, **k: R())
+    monkeypatch.setattr(odds, "STATE", tmp_path / "state.json")
+    monkeypatch.setattr(odds, "PROVIDERS", [odds.TheOddsAPI()])
+    got = odds.TheOddsAPI().fetch("SP1")
+    home = [o for o in got[0]["offers"] if o["selection"] == "home"][0]
+    assert home["best"] == 2.3 and home["best_book"] == "Bet365" and home["pinnacle"] == 2.0 and home["n_books"] == 2
+
+    with db.connect(tmp_path / "t.sqlite") as con:
+        key = "SP1-2026-Real Madrid-Barcelona"
+        con.execute("INSERT INTO matches(match_key, league, season, kickoff_utc, home, away) VALUES (?,?,?,?,?,?)",
+                    (key, "SP1", 2026, ko, "Real Madrid", "Barcelona"))
+        pay = {"fingerprint": "a", "goals": {"p_home": 0.55, "p_draw": 0.25, "p_away": 0.20, "over_2.5": 0.5}}
+        db.add_prediction(con, key, ko, "1", None, pay)
+        st = odds.sync(con)
+        assert "1 partidos" in st["SP1"]
+        m = con.execute("SELECT * FROM matches").fetchone()
+        vals = pipeline.match_value(con, m, pay, {"SP1": {"1x2": 1.0, "totals": 1.0}})
+        h = [v for v in vals if v["selection"] == "home"][0]
+        assert abs(h["edge"] - (0.55 * 2.3 - 1)) < 1e-9 and h["value"] and abs(h["vs_avg"] - (2.3 / 2.15 - 1)) < 1e-9
+        # con mezcla total al mercado, la referencia es Pinnacle sin margen
+        mk = value.market_probs(odds.offers_for(con, key))
+        assert abs(sum(v for k, v in mk.items() if k[0] == "1x2") - 1) < 1e-9
+        monkeypatch.setattr(pipeline, "_blends", lambda: {"SP1": {"1x2": 1.0, "totals": 1.0}})
+        assert pipeline.record_value_picks(con) >= 1

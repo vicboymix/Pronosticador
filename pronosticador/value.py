@@ -42,7 +42,10 @@ def market_probs(offers: list[dict]) -> dict:
         need = 3 if k[0] == "1x2" else 2
         if len(os_) != need:
             continue
-        inv = [1 / o["avg"] for o in os_]
+        # Pinnacle (la casa de referencia) si está en todas las selecciones; si no, la media
+        ref = [o.get("pinnacle") for o in os_]
+        prices = ref if all(ref) else [o["avg"] for o in os_]
+        inv = [1 / x for x in prices]
         s = sum(inv)
         for o, v in zip(os_, inv):
             out[(o["market"], o["selection"], o.get("line"))] = v / s
@@ -66,7 +69,7 @@ def evaluate(pay: dict, offers: list[dict], blend: float = 1.0) -> list[dict]:
             continue
         edge = p * o["best"] - 1
         vs_avg = (o["best"] / o["avg"] - 1) if o.get("avg") else None
-        label = LABELS.get((o["market"], o["selection"]), o["selection"]).format(line=o.get("line"))
+        label = LABELS.get((o["market"], o["selection"]), o["selection"]).format(line=str(o.get("line")).replace(".", ","))
         out.append({**o, "label": label, "p": p, "p_model": p_model, "p_market": pm,
                     "fair": 1 / p if p > 0 else None, "edge": edge, "vs_avg": vs_avg,
                     "value": bool(edge >= MIN_EDGE and p >= MIN_PROB and o["best"] <= MAX_PRICE)})

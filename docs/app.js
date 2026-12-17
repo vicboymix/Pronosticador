@@ -24,6 +24,20 @@ function kpi(label, value) {
   return `<div class="kpi"><div class="l">${label}</div><div class="v">${value}</div></div>`;
 }
 
+const sgn = (x) => (x == null ? "–" : (x >= 0 ? "+" : "−") + Math.abs(Math.round(x * 100)) + "%");
+const book = (o) => o.best_book && o.best_book !== "mejor del mercado" ? esc(o.best_book) : "mejor casa";
+
+function oddsTable(m) {
+  const os = m.odds || [];
+  if (!os.length) return "";
+  const rows = os.map((o) => `<tr class="${o.value ? "val" : ""}"><td>${esc(o.label)}</td><td class="n">${pct(o.p)}</td>
+    <td class="n">${num(o.fair, 2)}</td><td class="n"><b>${num(o.best, 2)}</b><div class="sub">${book(o)}</div></td>
+    <td class="n">${sgn(o.vs_avg)}</td><td class="n">${o.value ? "<b>" + sgn(o.edge) + "</b>" : sgn(o.edge)}</td></tr>`).join("");
+  const src = os[0].source ? `Fuente: ${esc(os[0].source)}${os[0].taken_at ? " · " + fmtDT(os[0].taken_at) : ""}.` : "";
+  return `<h3>Cuotas</h3><table class="odds"><tr><th></th><th class="n">Prob.</th><th class="n">Justa</th><th class="n">Mejor</th><th class="n">Sobre media</th><th class="n">Valor</th></tr>${rows}</table>
+    <p class="muted">Prob. = nuestra probabilidad (mezcla del modelo y del mercado). Justa = cuota que correspondería a esa probabilidad. Sobre media = cuánto paga la mejor casa por encima de la media de casas. Valor = prob. × mejor cuota − 1; en verde si es ≥ 5 %. ${src}</p>`;
+}
+
 function card(m) {
   const p = m.prediction, g = p.goals, c = p.corners, k = p.cards, ctx = p.context || {};
   const fh = p.first_half, sh = p.shots, st = p.sot, sv = p.saves, ab = p.absences;
@@ -46,7 +60,8 @@ function card(m) {
   const top = (g.top_scores || []).map((s) => `<tr><td>${s.score}</td><td class="n">${pct(s.p)}</td></tr>`).join("");
   const lines = (obj, ls) => ls.filter((l) => obj && obj["over_" + l] != null)
     .map((l) => `<tr><td>Más de ${l}</td><td class="n">${pct(obj["over_" + l])}</td><td class="n">${pct(1 - obj["over_" + l])}</td></tr>`).join("");
-  return `<div class="card">
+  const vals = (m.odds || []).filter((o) => o.value);
+  return `<div class="card" id="m-${esc(m.key)}">
     <div class="row"><div class="teams">${esc(m.home)} <span class="vs">vs</span> ${esc(m.away)}</div>
       <span class="badge ${conf.level || ""}">Confianza ${conf.level || "–"}</span></div>
     <div class="muted">${fmtTime(m.kickoff)} · ${leagueName(m.league)}${m.matchday ? " · J" + m.matchday : ""}</div>
@@ -70,8 +85,10 @@ function card(m) {
       ${k ? kpi("Tarjetas", num(k.mean) + `<div class="sub">más de 4,5: ${pct(k["over_4.5"])}</div>`) : ""}
       ${p.red ? kpi("Alguna expulsión", pct(p.red.p_any)) : ""}
     </div>
+    ${vals.length ? `<div class="vchips">${vals.map((o) => `<span class="vchip">${esc(o.label)} @ ${num(o.best, 2)} · valor ${sgn(o.edge)}</span>`).join("")}</div>` : ""}
     <div class="tags"><span class="tag">${ref}</span>${tags.map((t) => `<span class="tag">${t}</span>`).join("")}</div>
     <details><summary>Más detalle</summary>
+      ${oddsTable(m)}
       <h3>Marcadores</h3><table>${top}</table>
       <h3>Goles</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(g, ["0.5", "1.5", "2.5", "3.5", "4.5"])}</table>
       ${fh ? `<h3>Goles en la 1ª parte${perTeam(fh)}</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(fh, ["0.5", "1.5", "2.5"])}</table>` : ""}
@@ -93,11 +110,25 @@ function card(m) {
   </div>`;
 }
 
+function valueSection() {
+  const vs = (S.data.upcoming?.value || []).filter((v) => !S.league || v.league === S.league);
+  const any = (S.data.upcoming?.matches || []).some((m) => (m.odds || []).length);
+  if (!any) return `<div class="valbox"><h2>Valor de la jornada</h2><p class="muted">Todavía no hay cuotas cargadas para estos partidos.</p></div>`;
+  const rows = vs.map((v) => `<tr onclick="document.getElementById('m-${esc(v.key)}')?.scrollIntoView({behavior:'smooth'})">
+    <td><b>${esc(v.home)} – ${esc(v.away)}</b><div class="sub">${fmtDT(v.kickoff)} · ${leagueName(v.league)}</div>${esc(v.label)}</td>
+    <td class="n"><b>${num(v.best, 2)}</b><div class="sub">${book(v)}</div></td>
+    <td class="n">${sgn(v.vs_avg)}</td><td class="n val"><b>${sgn(v.edge)}</b></td></tr>`).join("");
+  return `<div class="valbox"><h2>Valor de la jornada</h2>
+    ${vs.length ? `<table class="odds"><tr><th></th><th class="n">Cuota</th><th class="n">Sobre media</th><th class="n">Valor</th></tr>${rows}</table>`
+      : `<p class="muted">Ahora mismo ninguna cuota supera nuestro umbral de valor (5 %).</p>`}
+    <p class="muted">Pronósticos cuya mejor cuota paga más de lo que debería según nuestra probabilidad. No es una garantía: mira "Rendimiento" para ver cómo les ha ido.</p></div>`;
+}
+
 function renderUpcoming() {
   const el = document.getElementById("proximos");
   const ms = (S.data.upcoming?.matches || []).filter((m) => !S.league || m.league === S.league);
   if (!ms.length) { el.innerHTML = `<div class="empty">No hay partidos en los próximos días.</div>`; return; }
-  let html = "", day = "";
+  let html = valueSection(), day = "";
   for (const m of ms) {
     const d = fmtDay(m.kickoff);
     if (d !== day) { html += `<div class="day">${d}</div>`; day = d; }
@@ -193,7 +224,31 @@ function renderMetrics() {
     html += calibTable(L.calibration?.["corners_over_9.5"], "más de 9,5 córners");
     html += calibTable(L.calibration?.["cards_over_4.5"], "más de 4,5 tarjetas");
   }
+  html += valueMetrics(M, codes);
   el.innerHTML = html;
+}
+
+function valueRow(label, s) {
+  if (!s || !s.n) return `<tr><td>${label}</td><td class="n" colspan="4">sin apuestas</td></tr>`;
+  return `<tr><td>${label}</td><td class="n">${s.n}</td><td class="n">${pct(s.hit_rate)}</td><td class="n">${sgn(s.roi)}</td><td class="n">${s.clv == null ? "–" : sgn(s.clv)}</td></tr>`;
+}
+
+function valueMetrics(M, codes) {
+  const lv = M.live_value || {}, bt = M.backtest || {};
+  const head = `<tr><th></th><th class="n">Apuestas</th><th class="n">Acierto</th><th class="n">Rentab.</th><th class="n">vs cierre</th></tr>`;
+  let html = `<h2>Apuestas de valor</h2>
+    <p class="muted">Rentab. = beneficio por cada euro apostado (apuesta fija de 1). vs cierre = cuánto mejor era la cuota cogida que la mejor cuota justo antes del partido; si es positivo de forma sostenida es la señal más fiable de valor real.</p>
+    <h3>En directo</h3><table>${head}${valueRow("Todas", S.league ? lv[S.league] : lv.ALL)}</table>`;
+  for (const c of codes) {
+    const V = (bt.leagues || {})[c]?.value;
+    if (!V) continue;
+    html += `<h3>Backtest ${leagueName(c)}</h3><table>${head}
+      ${valueRow("Solo modelo", V.model_only)}${valueRow("Modelo + mercado", V.all)}
+      ${Object.entries(V.by_edge || {}).map(([k, s]) => valueRow("Valor " + k, s)).join("")}
+      ${Object.entries(V.by_market || {}).map(([k, s]) => valueRow(k === "1x2" ? "1X2" : "Más/menos", s)).join("")}</table>
+      <p class="muted">Peso del modelo frente al mercado: 1X2 ${pct(V.blend?.["1x2"])}, goles ${pct(V.blend?.totals)} (lo elige el backtest).</p>`;
+  }
+  return html;
 }
 
 function renderAll() { renderUpcoming(); renderResults(); renderMetrics(); }

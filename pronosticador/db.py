@@ -71,6 +71,17 @@ CREATE TABLE IF NOT EXISTS absences (
     chance INTEGER, news TEXT, share REAL, source TEXT, updated_at TEXT,  -- updated_at = fecha de la noticia
     PRIMARY KEY (league, team, player)
 );
+CREATE TABLE IF NOT EXISTS odds (
+    match_key TEXT, market TEXT, selection TEXT, line REAL,
+    best REAL, best_book TEXT, avg REAL, pinnacle REAL, n_books INTEGER, source TEXT, taken_at TEXT,
+    PRIMARY KEY (match_key, market, selection, line)
+);
+-- Apuestas de valor marcadas antes del partido (la última versión antes del inicio es la que cuenta)
+CREATE TABLE IF NOT EXISTS value_picks (
+    match_key TEXT, market TEXT, selection TEXT, line REAL,
+    price REAL, book TEXT, p REAL, p_model REAL, edge REAL, vs_avg REAL, kickoff_utc TEXT, created_at TEXT,
+    PRIMARY KEY (match_key, market, selection, line)
+);
 CREATE TABLE IF NOT EXISTS other_games (
     team TEXT, utc TEXT, comp TEXT,
     PRIMARY KEY (team, utc, comp)

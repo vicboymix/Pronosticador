@@ -55,6 +55,13 @@
       cierre del mercado, que es el listón a batir.</p>
     <p><b>Recalibración.</b> Los modelos se reajustan en cada ejecución con los datos nuevos, y cada semana un backtest
       sobre temporadas pasadas revisa la calibración. Solo se aplica una corrección si mejora fuera de muestra.</p>
+    <p><b>Cuotas y valor.</b> Se leen las cuotas de varias casas europeas (The Odds API, plan gratis) y, si no hay, la
+      mejor cuota y la media del mercado de football-data.co.uk. Para cada pronóstico se muestra la mejor cuota y en qué
+      casa está, cuánto paga por encima de la media de casas, y el valor: nuestra probabilidad × mejor cuota − 1. Nuestra
+      probabilidad mezcla el modelo con el precio sin margen del mercado (Pinnacle si está), con el peso que el backtest
+      demuestra que funciona mejor: el mercado suele saber más que cualquier modelo, así que la mayor parte del valor
+      viene de encontrar la casa que paga más que el resto. Se marca en verde cuando el valor es de al menos un 5 %,
+      la probabilidad pasa del 12 % y la cuota no supera 8.</p>
     <p><b>Confianza.</b> Alta, media o baja según cuántos partidos recientes hay de cada equipo en la liga (los
       ascendidos empiezan con menos datos) y si el árbitro ya es conocido.</p>
     <p class="muted">Datos: <a href="https://www.football-data.co.uk/">football-data.co.uk</a> (histórico, estadísticas y
