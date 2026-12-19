@@ -139,7 +139,7 @@ def sync(con, budget: Budget | None = None) -> dict:
         return {"enabled": False}
     budget = budget or Budget()
     now = dt.datetime.now(dt.timezone.utc)
-    stats = {"enabled": True, "referees": 0, "details": 0}
+    stats = {"enabled": True, "referees": 0, "details": 0, "referee_not_listed": 0, "referee_not_yet": 0}
 
     def known_for(lg):
         rows = con.execute("SELECT DISTINCT home FROM matches WHERE league=?", (lg,)).fetchall()
@@ -163,10 +163,17 @@ def sync(con, budget: Budget | None = None) -> dict:
         if not budget.ok():
             break
         it = find("SP1", m["kickoff_utc"][:10], m["home"], m["away"], known)
+        if not it:  # la lista guardada puede ser vieja: se pide de nuevo una vez
+            it = find("SP1", m["kickoff_utc"][:10], m["home"], m["away"], known, refresh=True)
         if not it:
+            log.info("Highlightly: %s - %s (%s) no aparece en su lista", m["home"], m["away"], m["kickoff_utc"])
+            stats["referee_not_listed"] += 1
             continue
         d = match_detail(it["id"], budget, refresh=True)
         ref = referee_name(d.get("referee")) if d else None
+        if not ref:
+            log.info("Highlightly: %s - %s aún sin árbitro", m["home"], m["away"])
+            stats["referee_not_yet"] += 1
         if ref:
             con.execute("UPDATE matches SET referee=?, referee_source='highlightly' WHERE match_key=?",
                         (ref, m["match_key"]))
