@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from . import champions, config, db, odds, value, fdcouk, fdorg, fpl, highlightly, names, othercomps, understat
+from . import champions, config, db, odds, value, fdcouk, fdorg, fpl, highlightly, names, referees, othercomps, understat
 from .evaluation import (calibration_table, fit_calibration, match_metrics, result_dict, summarize,
                          tune, walk_forward)
 from .forecast import LeagueModels, fingerprint, load_params, prepare
@@ -157,6 +157,8 @@ def update() -> dict:
         else:
             con.execute("DELETE FROM odds")
             con.execute("DELETE FROM value_picks")
+        status["referees"] = referees.sync(con)
+        log.info("árbitros designados: %s", status["referees"])
         try:
             status["highlightly"] = highlightly.sync(con)
         except Exception as e:  # noqa: BLE001

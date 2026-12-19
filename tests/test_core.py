@@ -171,3 +171,20 @@ def test_prediction_checks(tmp_path):
         rows = con.execute("SELECT * FROM prediction_checks").fetchall()
         assert len(rows) == 1 and rows[0]["n_checks"] == 2
         assert 58 <= db.minutes_before(future, rows[0]["last_checked_utc"]) <= 60
+
+
+def test_rfef_designations_parse():
+    from pronosticador import referees
+    text = ("19-12-2026 Sevilla FC Real Racing Club de Santander 14:00\n"
+            "Árbitro:César Soto 4º Árbitro:Jorge Tárraga\n"
+            "A. Asistente 1: Carlos Álvarez VAR: Carlos Del Cerro\n"
+            "19-12-2026 Club Atlético Osasuna Villarreal CF 18:30\n"
+            "Árbitro:Manuel Jesús Orellana 4º Árbitro:Millán Bárcenas\n")
+    got = referees.parse_rfef_text(text)
+    assert got[0] == {"kickoff_utc": "2026-12-19T13:00:00Z", "teams": "Sevilla FC Real Racing Club de Santander",
+                      "referee": "César Soto"}
+    assert got[1]["referee"] == "Manuel Jesús Orellana" and got[1]["kickoff_utc"] == "2026-12-19T17:30:00Z"
+    known = ["César Soto Grado"] * 3 + ["Manuel Orellana Cid"] * 7 + ["Manuel Jesus Orellana Cid"]
+    assert referees.full_referee_name("César Soto", known) == "César Soto Grado"
+    assert referees.full_referee_name("Manuel Jesús Orellana", known) == "Manuel Orellana Cid"
+    assert referees.full_referee_name("Árbitro Nuevo", known) == "Árbitro Nuevo"
