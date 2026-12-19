@@ -19,6 +19,7 @@ publica la web (carpeta `docs/`).
 ## Automatización
 
 - `Pronósticos` (cada 3 h): actualiza datos, evalúa partidos jugados, reajusta modelos y guarda pronósticos nuevos.
+- `Pasadas previas` (cada 3 h): deja un job esperando que lanza `Pronósticos` unos 40 min antes de cada partido, para que el último pronóstico guardado tenga árbitro y datos al día.
 - `Backtest y recalibración` (lunes): backtest de las últimas temporadas y recalibración. Lanzándolo a mano con
   `tune` reajusta también los hiperparámetros.
 

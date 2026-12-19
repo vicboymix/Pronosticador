@@ -3,7 +3,6 @@ name: Pronósticos
 on:
   schedule:
     - cron: "23 */3 * * *"      # cada 3 horas (UTC)
-    - cron: "*/15 * * * *"      # pasada extra si algún partido empieza en menos de 75 min (GitHub suele retrasar estos avisos)
   workflow_dispatch:
 
 permissions:

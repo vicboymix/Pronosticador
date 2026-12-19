@@ -1,0 +1,27 @@
+name: Pasadas previas
+
+# Cada pocas horas arranca un job que espera dormido y lanza "Pronósticos" ~40 min antes de cada
+# partido. El nuevo cancela al anterior, así que siempre hay uno solo esperando.
+on:
+  schedule:
+    - cron: "7 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: previas
+  cancel-in-progress: true
+
+jobs:
+  wait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: Esperar y lanzar las pasadas previas
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/previas.py 40 340
