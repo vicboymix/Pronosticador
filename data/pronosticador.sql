@@ -312,10 +312,10 @@ INSERT INTO "matches" VALUES('SP1-2026-Sevilla-Santander','SP1',2026,17,'2026-12
 INSERT INTO "matches" VALUES('SP1-2026-Valencia-Espanol','SP1',2026,17,'2026-12-19T15:15:00Z','Valencia','Espanol',95,80,'FINISHED','Ricardo de Burgos','football-data.org',0,2,'2026-12-19T19:20:31Z',NULL);
 INSERT INTO "matches" VALUES('SP1-2026-Osasuna-Villarreal','SP1',2026,17,'2026-12-19T17:30:00Z','Osasuna','Villarreal',79,94,'FINISHED','Manuel Orellana Cid','football-data.org',1,3,'2026-12-19T21:31:40Z',NULL);
 INSERT INTO "matches" VALUES('SP1-2026-Barcelona-Sociedad','SP1',2026,17,'2026-12-19T20:00:00Z','Barcelona','Sociedad',81,92,'FINISHED','Francisco Hernández Maeso','football-data.org',3,0,'2026-12-20T05:23:35Z',NULL);
-INSERT INTO "matches" VALUES('SP1-2026-Vallecano-Malaga','SP1',2026,17,'2026-12-20T13:00:00Z','Vallecano','Malaga',87,84,'FINISHED','Adrián Cordero Vega','football-data.org',3,2,'2026-12-20T15:50:45Z',NULL);
-INSERT INTO "matches" VALUES('SP1-2026-Celta-Ath Madrid','SP1',2026,17,'2026-12-20T15:15:00Z','Celta','Ath Madrid',558,78,'FINISHED','Juan Martínez Munuera','football-data.org',0,2,'2026-12-20T17:14:27Z',NULL);
-INSERT INTO "matches" VALUES('SP1-2026-Getafe-Levante','SP1',2026,17,'2026-12-20T17:30:00Z','Getafe','Levante',82,88,'IN_PLAY','José Munuera Montero','football-data.org',0,0,'2026-12-20T19:20:27Z',NULL);
-INSERT INTO "matches" VALUES('SP1-2026-Alaves-Elche','SP1',2026,17,'2026-12-20T17:30:00Z','Alaves','Elche',263,285,'IN_PLAY','José Sánchez Martínez','football-data.org',2,0,'2026-12-20T19:20:27Z',NULL);
+INSERT INTO "matches" VALUES('SP1-2026-Vallecano-Malaga','SP1',2026,17,'2026-12-20T13:00:00Z','Vallecano','Malaga',87,84,'TIMED','Adrián Cordero Vega','football-data.org',3,2,'2026-12-20T19:26:00Z',NULL);
+INSERT INTO "matches" VALUES('SP1-2026-Celta-Ath Madrid','SP1',2026,17,'2026-12-20T15:15:00Z','Celta','Ath Madrid',558,78,'TIMED','Juan Martínez Munuera','football-data.org',0,2,'2026-12-20T19:26:00Z',NULL);
+INSERT INTO "matches" VALUES('SP1-2026-Getafe-Levante','SP1',2026,17,'2026-12-20T17:30:00Z','Getafe','Levante',82,88,'TIMED','José Munuera Montero','football-data.org',0,0,'2026-12-20T19:26:00Z',NULL);
+INSERT INTO "matches" VALUES('SP1-2026-Alaves-Elche','SP1',2026,17,'2026-12-20T17:30:00Z','Alaves','Elche',263,285,'TIMED','José Sánchez Martínez','football-data.org',2,0,'2026-12-20T19:26:00Z',NULL);
 INSERT INTO "matches" VALUES('SP1-2026-La Coruna-Real Madrid','SP1',2026,17,'2026-12-20T20:00:00Z','La Coruna','Real Madrid',560,86,'TIMED','Javier Alberola Rojas','rfef',NULL,NULL,'2026-12-16T18:27:37Z',NULL);
 INSERT INTO "matches" VALUES('SP1-2026-Ath Bilbao-Betis','SP1',2026,17,'2026-12-21T20:00:00Z','Ath Bilbao','Betis',77,90,'TIMED','Jesús Gil Manzano','rfef',NULL,NULL,'2026-12-16T18:27:37Z',NULL);
 INSERT INTO "matches" VALUES('SP1-2026-Vallecano-Ath Madrid','SP1',2026,18,'2027-01-02T13:00:00Z','Vallecano','Ath Madrid',87,78,'TIMED',NULL,NULL,NULL,NULL,'2026-12-16T18:27:37Z',NULL);
@@ -1608,8 +1608,8 @@ INSERT INTO "prediction_checks" VALUES('SP1-2026-Vallecano-Malaga','2026-12-20T1
 INSERT INTO "prediction_checks" VALUES('SP1-2026-Celta-Ath Madrid','2026-12-20T15:15:00Z','2026-12-20T15:01:16Z',23);
 INSERT INTO "prediction_checks" VALUES('SP1-2026-Getafe-Levante','2026-12-20T17:30:00Z','2026-12-20T17:15:24Z',27);
 INSERT INTO "prediction_checks" VALUES('SP1-2026-Alaves-Elche','2026-12-20T17:30:00Z','2026-12-20T17:15:24Z',27);
-INSERT INTO "prediction_checks" VALUES('SP1-2026-La Coruna-Real Madrid','2026-12-20T20:00:00Z','2026-12-20T19:21:38Z',28);
-INSERT INTO "prediction_checks" VALUES('SP1-2026-Ath Bilbao-Betis','2026-12-21T20:00:00Z','2026-12-20T19:21:38Z',28);
+INSERT INTO "prediction_checks" VALUES('SP1-2026-La Coruna-Real Madrid','2026-12-20T20:00:00Z','2026-12-20T19:26:46Z',29);
+INSERT INTO "prediction_checks" VALUES('SP1-2026-Ath Bilbao-Betis','2026-12-21T20:00:00Z','2026-12-20T19:26:46Z',29);
 INSERT INTO "prediction_checks" VALUES('E0-2026-Brentford-Newcastle','2026-12-19T12:30:00Z','2026-12-19T11:56:59Z',9);
 INSERT INTO "prediction_checks" VALUES('E0-2026-Leeds-Fulham','2026-12-19T15:00:00Z','2026-12-19T14:10:35Z',10);
 INSERT INTO "prediction_checks" VALUES('E0-2026-Man City-Hull','2026-12-19T15:00:00Z','2026-12-19T14:10:35Z',10);
@@ -1619,20 +1619,20 @@ INSERT INTO "prediction_checks" VALUES('E0-2026-Brighton-Ipswich','2026-12-20T14
 INSERT INTO "prediction_checks" VALUES('E0-2026-Nott''m Forest-Everton','2026-12-20T14:00:00Z','2026-12-20T13:46:54Z',21);
 INSERT INTO "prediction_checks" VALUES('E0-2026-Sunderland-Crystal Palace','2026-12-20T14:00:00Z','2026-12-20T13:46:54Z',21);
 INSERT INTO "prediction_checks" VALUES('E0-2026-Arsenal-Man United','2026-12-20T16:30:00Z','2026-12-20T16:16:35Z',25);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Chelsea-Aston Villa','2026-12-21T20:00:00Z','2026-12-20T19:21:38Z',28);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Aston Villa-Leeds','2026-12-26T12:30:00Z','2026-12-20T19:21:38Z',28);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Everton-Sunderland','2026-12-26T15:00:00Z','2026-12-20T19:21:38Z',28);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Fulham-Brighton','2026-12-26T15:00:00Z','2026-12-20T19:21:38Z',28);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Tottenham-Bournemouth','2026-12-26T15:00:00Z','2026-12-20T19:21:38Z',28);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Ipswich-Brentford','2026-12-26T15:00:00Z','2026-12-20T19:21:38Z',28);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Hull-Liverpool','2026-12-26T17:30:00Z','2026-12-20T19:21:38Z',28);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Newcastle-Man City','2026-12-26T20:00:00Z','2026-12-20T19:21:38Z',28);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Coventry-Chelsea','2026-12-27T14:00:00Z','2026-12-20T19:21:38Z',28);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Man United-Nott''m Forest','2026-12-27T16:30:00Z','2026-12-20T19:21:38Z',28);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Crystal Palace-Arsenal','2026-12-27T19:00:00Z','2026-12-20T19:21:38Z',26);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Hull-Leeds','2026-12-29T19:30:00Z','2026-12-20T19:21:38Z',14);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Tottenham-Brighton','2026-12-29T19:30:00Z','2026-12-20T19:21:38Z',14);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Everton-Man City','2026-12-29T20:15:00Z','2026-12-20T19:21:38Z',14);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Chelsea-Aston Villa','2026-12-21T20:00:00Z','2026-12-20T19:26:46Z',29);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Aston Villa-Leeds','2026-12-26T12:30:00Z','2026-12-20T19:26:46Z',29);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Everton-Sunderland','2026-12-26T15:00:00Z','2026-12-20T19:26:46Z',29);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Fulham-Brighton','2026-12-26T15:00:00Z','2026-12-20T19:26:46Z',29);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Tottenham-Bournemouth','2026-12-26T15:00:00Z','2026-12-20T19:26:46Z',29);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Ipswich-Brentford','2026-12-26T15:00:00Z','2026-12-20T19:26:46Z',29);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Hull-Liverpool','2026-12-26T17:30:00Z','2026-12-20T19:26:46Z',29);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Newcastle-Man City','2026-12-26T20:00:00Z','2026-12-20T19:26:46Z',29);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Coventry-Chelsea','2026-12-27T14:00:00Z','2026-12-20T19:26:46Z',29);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Man United-Nott''m Forest','2026-12-27T16:30:00Z','2026-12-20T19:26:46Z',29);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Crystal Palace-Arsenal','2026-12-27T19:00:00Z','2026-12-20T19:26:46Z',27);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Hull-Leeds','2026-12-29T19:30:00Z','2026-12-20T19:26:46Z',15);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Tottenham-Brighton','2026-12-29T19:30:00Z','2026-12-20T19:26:46Z',15);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Everton-Man City','2026-12-29T20:15:00Z','2026-12-20T19:26:46Z',15);
 CREATE TABLE predictions (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     match_key     TEXT NOT NULL REFERENCES matches(match_key),
