@@ -1,7 +1,8 @@
 name: Pasadas previas
 
-# Cada pocas horas arranca un job que espera dormido y lanza "Pronósticos" ~40 min antes de cada
-# partido. El nuevo cancela al anterior, así que siempre hay uno solo esperando.
+# Un job espera dormido y lanza "Pronósticos" 40 y 15 min antes de cada partido. Al acabar su ventana
+# (~5,7 h) se relanza a sí mismo, así que no depende de que GitHub cumpla la programación; la de cada
+# 3 h queda como respaldo. El nuevo cancela al anterior, así que siempre hay uno solo esperando.
 on:
   schedule:
     - cron: "7 */3 * * *"
@@ -24,4 +25,4 @@ jobs:
       - name: Esperar y lanzar las pasadas previas
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 scripts/previas.py 40 340
+        run: python3 scripts/previas.py 40,15 340
