@@ -676,7 +676,8 @@ def _first_version(con, key: str, final_id: int) -> dict:
 
 def _slim(pay: dict) -> dict:
     g = pay["goals"]
-    out = {"goals": {k: g[k] for k in ("p_home", "p_draw", "p_away", "over_2.5", "btts", "xg_home", "xg_away")}}
+    out = {"goals": {k: g[k] for k in ("p_home", "p_draw", "p_away", "over_1.5", "over_2.5", "over_3.5", "btts",
+                                       "xg_home", "xg_away") if k in g}}
     for k in ("corners", "cards", "first_half", "shots", "sot", "saves"):
         if k in pay:
             out[k] = {kk: pay[k][kk] for kk in ("mean", "over_9.5", "over_4.5", "over_0.5", "over_1.5")
@@ -779,6 +780,7 @@ def build_site(status: dict | None = None) -> None:
                     "result": {k: r[k] for k in ("hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst",
                                                   "ast", "hthg", "htag", "hxg", "axg")},
                     "prediction": _round_tree(_slim(pay) | {"top_score": pay["goals"]["top_scores"][0]["score"],
+                                                             "top_scores": pay["goals"]["top_scores"],
                                                              "confidence": pay.get("confidence", {}).get("level")}),
                     "metrics": _round_tree(met), **_first_version(con, r["match_key"], r["prediction_id"])})
         live = {lg: summarize(v) for lg, v in per_league.items()}

@@ -76,3 +76,10 @@ tr.val { background: color-mix(in srgb, var(--ok) 10%, transparent); }
 .alert { border-radius: 10px; padding: 8px 12px; margin: 8px 0 0; font-size: 13px; border: 1px solid #f59e0b;
   background: rgba(245, 158, 11, 0.12); }
 .alert.error { border-color: var(--bad); background: rgba(220, 38, 38, 0.10); }
+
+.repfilters { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+details.grp { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin: 6px 0; }
+details.grp summary { color: var(--text); }
+table.picks .sub { font-size: 11px; color: var(--muted); }
+tr.miss td { background: color-mix(in srgb, var(--bad) 7%, transparent); }
+table.stats td, table.stats th { padding: 5px 3px; }

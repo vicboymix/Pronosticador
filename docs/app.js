@@ -1,5 +1,5 @@
 "use strict";
-const S = { data: {}, league: "" };
+const S = { data: {}, league: "", rep: { sel: "last", market: "" } };
 const pct = (p) => (p == null ? "–" : Math.round(p * 100) + "%");
 const num = (x, d = 1) => (x == null ? "–" : Number(x).toFixed(d));
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -344,7 +344,154 @@ function valueMetrics(M, codes) {
   return html;
 }
 
-function renderAll() { renderUpcoming(); renderResults(); renderMetrics(); }
+// ------------------------------------------------------------------ informe de jornada
+
+const BINS = [[0, 0.5, "Menos del 50%"], [0.5, 0.6, "50-60%"], [0.6, 0.7, "60-70%"], [0.7, 0.8, "70-80%"],
+  [0.8, 0.9, "80-90%"], [0.9, 1.01, "90% o más"]];
+const binOf = (p) => BINS.findIndex(([lo, hi]) => p >= lo && p < hi);
+
+// Convierte un partido jugado en la lista de pronósticos evaluables (lo que la app daba como más probable en cada mercado).
+function picksOf(m) {
+  const r = m.result, p = m.prediction || {}, g = p.goals || {}, out = [];
+  const add = (market, pick, prob, hit, real) => out.push({ m, market, pick, p: prob, hit, real });
+  const ou = (market, unit, line, over, total) => {
+    if (over == null) return;
+    const isOver = over >= 0.5;
+    add(market, `${isOver ? "Más" : "Menos"} de ${String(line).replace(".", ",")}${unit}`, isOver ? over : 1 - over,
+      total == null ? null : (total > line) === isOver, total == null ? "pendiente" : String(total));
+  };
+  const goals = r.hg + r.ag;
+  if (g.p_home != null) {
+    const ps = [g.p_home, g.p_draw, g.p_away], i = ps.indexOf(Math.max(...ps));
+    const real = r.hg > r.ag ? 0 : r.hg === r.ag ? 1 : 2;
+    add("1X2", ["1 (" + m.home + ")", "X (empate)", "2 (" + m.away + ")"][i], ps[i], i === real, `${r.hg}-${r.ag}`);
+  }
+  ou("Goles", "", 1.5, g["over_1.5"], goals);
+  ou("Goles", "", 2.5, g["over_2.5"], goals);
+  ou("Goles", "", 3.5, g["over_3.5"], goals);
+  if (g.btts != null) {
+    const yes = g.btts >= 0.5, both = r.hg > 0 && r.ag > 0;
+    add("Ambos marcan", yes ? "Sí" : "No", yes ? g.btts : 1 - g.btts, both === yes, both ? "Sí" : "No");
+  }
+  const fh = p.first_half, ht = r.hthg != null ? r.hthg + r.htag : null;
+  if (fh) { ou("1ª parte", " goles", 0.5, fh["over_0.5"], ht); ou("1ª parte", " goles", 1.5, fh["over_1.5"], ht); }
+  if (p.corners) ou("Córners", " córners", 9.5, p.corners["over_9.5"], r.hc != null ? r.hc + r.ac : null);
+  if (p.cards) ou("Tarjetas", " tarjetas", 4.5, p.cards["over_4.5"], r.hk != null ? r.hk + r.ak : null);
+  if (p.red && p.red.p_any != null) {
+    const any = p.red.p_any >= 0.5, real = r.hr != null ? r.hr + r.ar > 0 : null;
+    add("Expulsión", any ? "Habrá expulsión" : "Sin expulsiones", any ? p.red.p_any : 1 - p.red.p_any,
+      real == null ? null : real === any, real == null ? "pendiente" : real ? "Sí" : "No");
+  }
+  return out;
+}
+
+function roundsOf(ms) {
+  const rs = new Map();
+  for (const m of ms) {
+    if (m.matchday == null) continue;
+    const id = `${m.league}|${m.matchday}`;
+    if (!rs.has(id)) rs.set(id, { id, league: m.league, md: m.matchday, last: m.kickoff });
+    if (m.kickoff > rs.get(id).last) rs.get(id).last = m.kickoff;
+  }
+  return [...rs.values()].sort((a, b) => b.last.localeCompare(a.last));
+}
+
+function reportMatches(sel, ms) {
+  if (sel === "all") return ms;
+  if (sel === "last") {
+    const latest = {};
+    for (const r of roundsOf(ms)) if (!(r.league in latest)) latest[r.league] = r.md;
+    return ms.filter((m) => latest[m.league] === m.matchday);
+  }
+  const [lg, md] = sel.split("|");
+  return ms.filter((m) => m.league === lg && String(m.matchday) === md);
+}
+
+const hitPct = (h, n) => (n ? Math.round((100 * h) / n) + "%" : "–");
+function statCells(ps) {
+  const done = ps.filter((x) => x.hit != null), h = done.filter((x) => x.hit).length, n = done.length;
+  const exp = n ? done.reduce((s, x) => s + x.p, 0) / n : null;
+  const diff = n && exp != null ? h / n - exp : null;
+  const dTxt = diff == null ? "–" : `<span class="${diff >= 0 ? "ok" : "bad"}">${diff >= 0 ? "+" : "−"}${Math.abs(Math.round(diff * 100))}</span>`;
+  if (!n) return `<td class="n muted" colspan="6">pendiente (${ps.length})</td>`;
+  return `<td class="n">${n}</td><td class="n ok">${h}</td><td class="n bad">${n - h}</td><td class="n"><b>${hitPct(h, n)}</b></td><td class="n">${pct(exp)}</td><td class="n">${dTxt}</td>`;
+}
+const statHead = (first) => `<tr><th>${first}</th><th class="n">N</th><th class="n">✓</th><th class="n">✗</th><th class="n">Acierto</th><th class="n">Esp.</th><th class="n">Dif.</th></tr>`;
+
+function pickTable(ps, showMarket = true) {
+  const rows = ps.slice().sort((a, b) => b.p - a.p).map((x) => `<tr class="${x.hit === false ? "miss" : ""}">
+    <td>${esc(x.m.home)} - ${esc(x.m.away)}<div class="sub">${leagueName(x.m.league)}${x.m.matchday ? " · J" + x.m.matchday : ""}</div></td>
+    <td>${showMarket ? `<span class="muted">${esc(x.market)}:</span> ` : ""}${esc(x.pick)}</td><td class="n">${pct(x.p)}</td>
+    <td class="n">${esc(x.real)}</td><td class="n">${x.hit == null ? "<span class=\"muted\">…</span>" : mark(x.hit)}</td></tr>`).join("");
+  return `<div class="scroll"><table class="picks"><tr><th>Partido</th><th>Pronóstico</th><th class="n">Prob.</th><th class="n">Real</th><th></th></tr>${rows}</table></div>`;
+}
+
+function groupBlock(title, groups, firstCol, showMarket) {
+  let html = `<h3>${title}</h3><table class="stats">${statHead(firstCol)}${groups.map(([label, ps]) => `<tr><td>${esc(label)}</td>${statCells(ps)}</tr>`).join("")}</table>`;
+  html += groups.filter(([, ps]) => ps.length).map(([label, ps]) => {
+    const done = ps.filter((x) => x.hit != null), h = done.filter((x) => x.hit).length;
+    return `<details class="grp"><summary><b>${esc(label)}</b> · ${ps.length} pronósticos · ${h} ✓ / ${done.length - h} ✗${ps.length > done.length ? ` · ${ps.length - done.length} pendientes` : ""}</summary>${pickTable(ps, showMarket)}</details>`;
+  }).join("");
+  return html;
+}
+
+function renderReport() {
+  const el = document.getElementById("informe");
+  const all = (S.data.history?.matches || []).filter((m) => !S.league || m.league === S.league);
+  if (!all.length) { el.innerHTML = `<div class="empty">El informe aparecerá cuando se juegue el primer partido con pronóstico guardado.</div>`; return; }
+  const rounds = roundsOf(all);
+  if (S.rep.sel !== "last" && S.rep.sel !== "all" && !rounds.some((r) => r.id === S.rep.sel)) S.rep.sel = "last";
+  const ms = reportMatches(S.rep.sel, all);
+  let picks = ms.flatMap(picksOf);
+  const markets = [...new Set(all.flatMap(picksOf).map((x) => x.market))];
+  if (S.rep.market && !markets.includes(S.rep.market)) S.rep.market = "";
+  if (S.rep.market) picks = picks.filter((x) => x.market === S.rep.market);
+
+  const opts = [["last", "Última jornada de cada liga"], ...rounds.map((r) => [r.id, `${leagueName(r.league)} · Jornada ${r.md}`]), ["all", `Todos los partidos jugados (${all.length})`]];
+  let html = `<h2>Informe de jornada</h2>
+    <div class="repfilters">
+      <select id="rep-sel">${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === S.rep.sel ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
+      <select id="rep-market"><option value="">Todos los mercados</option>${markets.map((k) => `<option ${k === S.rep.market ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
+    </div>`;
+
+  // partidos que aún faltan de las jornadas mostradas
+  const shown = new Set(ms.map((m) => `${m.league}|${m.matchday}`));
+  const pending = (S.data.upcoming?.matches || []).filter((m) => shown.has(`${m.league}|${m.matchday}`)).length;
+  const done = picks.filter((x) => x.hit != null), hits = done.filter((x) => x.hit).length;
+  const sc = ms.filter((m) => m.metrics?.hit_score != null), scHits = sc.filter((m) => m.metrics.hit_score).length;
+  const inTop = ms.filter((m) => m.prediction?.top_scores), inTopHits = inTop.filter((m) => m.prediction.top_scores.some((s) => s.score === `${m.result.hg}-${m.result.ag}`)).length;
+  html += `<div class="grid">
+    ${kpi("Partidos", ms.length + (pending ? `<div class="sub">faltan ${pending} por jugar</div>` : ""))}
+    ${kpi("Pronósticos evaluados", done.length + (picks.length > done.length ? `<div class="sub">${picks.length - done.length} pendientes de datos</div>` : ""))}
+    ${kpi("Acierto global", hitPct(hits, done.length) + `<div class="sub">esperado ${pct(done.length ? done.reduce((s, x) => s + x.p, 0) / done.length : null)}</div>`)}
+  </div>
+  <p class="muted">Cada pronóstico es la opción que la app daba como más probable en cada mercado, en su versión final congelada antes del partido.
+    <b>Esperado</b> = media de las probabilidades que se dieron: si el modelo está bien calibrado, el acierto real debería parecerse.
+    <b>Dif.</b> = puntos de acierto por encima (verde) o por debajo (rojo) de lo esperado. Pulsa cada grupo para ver el detalle.
+    Córners, tarjetas y goles de la 1ª parte quedan pendientes hasta que football-data.co.uk los publica (2-5 días).</p>`;
+
+  const byBin = BINS.map(([, , label], i) => [label, picks.filter((x) => binOf(x.p) === i)]).filter(([, ps]) => ps.length);
+  html += groupBlock("Por tramo de probabilidad", byBin, "Probabilidad dada", true);
+  const byMarket = markets.map((k) => [k, picks.filter((x) => x.market === k)]).filter(([, ps]) => ps.length);
+  if (!S.rep.market) html += groupBlock("Por mercado", byMarket, "Mercado", true);
+
+  if (!S.rep.market && sc.length) {
+    html += `<h3>Marcador exacto</h3><table>
+      <tr><td>Marcador más probable acertado</td><td class="n"><b>${scHits} de ${sc.length}</b> (${hitPct(scHits, sc.length)})</td></tr>
+      ${inTop.length ? `<tr><td>Resultado real entre los 6 marcadores más probables</td><td class="n"><b>${inTopHits} de ${inTop.length}</b> (${hitPct(inTopHits, inTop.length)})</td></tr>` : ""}
+    </table>
+    <details class="grp"><summary>Ver marcador pronosticado y real de cada partido</summary><div class="scroll"><table class="picks">
+      <tr><th>Partido</th><th class="n">Pronosticado</th><th class="n">Real</th><th></th></tr>
+      ${ms.map((m) => `<tr class="${m.metrics?.hit_score ? "" : "miss"}"><td>${esc(m.home)} - ${esc(m.away)}</td><td class="n">${esc(m.prediction?.top_score)}${m.prediction?.top_scores ? ` <span class="muted">(${pct(m.prediction.top_scores[0].p)})</span>` : ""}</td><td class="n">${m.result.hg}-${m.result.ag}</td><td class="n">${mark(!!m.metrics?.hit_score)}</td></tr>`).join("")}
+    </table></div></details>
+    <p class="muted">El marcador exacto se lleva aparte porque su probabilidad casi nunca pasa del 15%: acertar 1 de cada 7 u 8 es lo normal.</p>`;
+  }
+  el.innerHTML = html;
+  document.getElementById("rep-sel").addEventListener("change", (e) => { S.rep.sel = e.target.value; renderReport(); });
+  document.getElementById("rep-market").addEventListener("change", (e) => { S.rep.market = e.target.value; renderReport(); });
+}
+
+function renderAll() { renderUpcoming(); renderResults(); renderReport(); renderMetrics(); }
 
 async function main() {
   document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => {
