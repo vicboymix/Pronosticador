@@ -1,5 +1,13 @@
 [
  {
+  "date": "2026-12-20",
+  "version": "1.4.1",
+  "type": "cambio",
+  "what": "Los árbitros de LaLiga que llegaban con dos nombres distintos (por ejemplo \"Ricardo de Burgos\" y \"Ricardo De Burgos Bengoechea\") se cuentan como uno solo en el modelo de tarjetas.",
+  "why": "Revisión del pronosticador: cada fuente escribe el nombre de una manera y el historial de 7 árbitros quedaba partido en dos.",
+  "effect": "Más partidos de historial por árbitro en LaLiga, así que su efecto en las tarjetas se estima con más datos. Sin cambio en goles ni córners."
+ },
+ {
   "date": "2026-12-17",
   "version": "1.4",
   "type": "cambio",

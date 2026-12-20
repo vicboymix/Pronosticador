@@ -72,3 +72,7 @@ tr.val { background: color-mix(in srgb, var(--ok) 10%, transparent); }
 .scroll table { min-width: 560px; }
 .change { border-left: 3px solid var(--ok); padding: 4px 10px; margin: 8px 0; }
 .change.disc { border-left-color: var(--muted); }
+#alerts { padding: 0 12px; max-width: 760px; margin: 0 auto; }
+.alert { border-radius: 10px; padding: 8px 12px; margin: 8px 0 0; font-size: 13px; border: 1px solid #f59e0b;
+  background: rgba(245, 158, 11, 0.12); }
+.alert.error { border-color: var(--bad); background: rgba(220, 38, 38, 0.10); }

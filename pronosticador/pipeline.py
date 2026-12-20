@@ -62,7 +62,25 @@ def history(league: str, download: bool = True) -> pd.DataFrame:
     if stored:
         keys = list(zip(h["season"], h["home"], h["away"]))
         h["ref_key"] = [rk if rk else stored.get(k) for rk, k in zip(h["ref_key"], keys)]
+    _REF_CANON[league] = canon = referee_canon(league, list(h["ref_key"]) + list(stored.values()))
+    if canon:
+        h["ref_key"] = [canon.get(k, k) if k else k for k in h["ref_key"]]
     return h
+
+
+_REF_CANON: dict[str, dict[str, str]] = {}
+
+
+def referee_canon(league: str, keys) -> dict[str, str]:
+    """En LaLiga un mismo árbitro llega con nombres distintos según la fuente ("Ricardo de Burgos" y
+    "Ricardo De Burgos Bengoechea"); se unen para que su historial no quede partido. La Premier ya usa
+    inicial + apellido."""
+    return names.unify_referee_keys(keys) if league != "E0" else {}
+
+
+def ref_key(name: str | None, league: str) -> str | None:
+    k = names.referee_key(name, league)
+    return _REF_CANON.get(league, {}).get(k, k) if k else k
 
 
 def _load_referee_overrides() -> dict:
@@ -370,7 +388,7 @@ def predict() -> dict:
                     {"player": r["player"], "position": r["position"], "status": r["status"], "chance": r["chance"],
                      "news": r["news"], "share": r["share"], "news_added": r["updated_at"]})
             for m in ups:
-                ref = names.referee_key(m["referee"], league)
+                ref = ref_key(m["referee"], league)
                 kick = dt.datetime.fromisoformat(m["kickoff_utc"].replace("Z", "+00:00"))
                 ctx = _context(con, m, h, kick)
                 ah, aa = by_team.get(m["home"], []), by_team.get(m["away"], [])
@@ -794,7 +812,53 @@ def build_site(status: dict | None = None) -> None:
                "fdorg_key": bool(config.FDORG_TOKEN)})
     if status:
         st["update"] = status
+    with db.connect() as con:
+        st["alerts"] = alerts(con, now, st.get("update") or {})
     _dump("status.json", st)
+
+
+# Cuánto antes del inicio debería estar ya el árbitro: la RFEF publica las designaciones el jueves o el
+# viernes; premierleague.com solo lo da ~1 h antes, así que en la Premier solo se avisa en la última pasada.
+REF_ALERT_MIN = {"SP1": 24 * 60, "E0": 30}
+STALE_HISTORY_DAYS = 10
+
+
+def alerts(con, now: dt.datetime, upd: dict) -> list[dict]:
+    """Avisos para la web: árbitros que deberían estar y no están, y fuentes que han fallado."""
+    out = []
+    names_ = {k: v["name"] for k, v in config.LEAGUES.items()}
+    for lg, mins in REF_ALERT_MIN.items():
+        rows = con.execute("SELECT home, away, kickoff_utc FROM matches WHERE league=? AND referee IS NULL "
+                           "AND kickoff_utc > ? AND kickoff_utc <= ? AND (status IS NULL OR status IN "
+                           "('SCHEDULED','TIMED')) ORDER BY kickoff_utc",
+                           (lg, _iso(now), _iso(now + dt.timedelta(minutes=mins)))).fetchall()
+        for r in rows:
+            out.append({"level": "warn", "kind": "referee", "league": lg, "kickoff": r["kickoff_utc"],
+                        "text": f"Falta el árbitro del {r['home']} - {r['away']} ({names_[lg]})."})
+    src = {"SP1": "la RFEF", "E0": "premierleague.com"}
+    for lg, v in (upd.get("referees") or {}).items():
+        if isinstance(v, str) and v.startswith("error"):
+            out.append({"level": "error", "kind": "source", "league": lg,
+                        "text": f"No se pudieron leer los árbitros de {names_.get(lg, lg)} desde {src.get(lg, lg)}."})
+    for lg, v in (upd.get("leagues") or {}).items():
+        if upd.get("fdorg") and v.get("source") != "football-data.org":
+            out.append({"level": "error", "kind": "source", "league": lg,
+                        "text": f"football-data.org no respondió para {names_.get(lg, lg)}: calendario y resultados "
+                                "salen de la fuente de respaldo."})
+        last = v.get("last_history_date")
+        try:
+            age = (now.date() - dt.date.fromisoformat(str(last)[:10])).days if last else None
+        except ValueError:
+            age = None
+        if age is not None and age > STALE_HISTORY_DAYS:
+            out.append({"level": "warn", "kind": "source", "league": lg,
+                        "text": f"Las estadísticas de {names_.get(lg, lg)} (córners, tarjetas, remates) llevan "
+                                f"{age} días sin actualizarse en football-data.co.uk."})
+    for key, label in (("highlightly", "Highlightly"), ("CL", "la Champions")):
+        v = upd.get(key)
+        if isinstance(v, dict) and v.get("error"):
+            out.append({"level": "warn", "kind": "source", "text": f"Falló la actualización de {label}."})
+    return out
 
 
 def _odds_out(v: dict) -> dict:

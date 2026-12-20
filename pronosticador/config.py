@@ -17,7 +17,7 @@ OVERRIDES_DIR = ROOT / "overrides"
 
 # Versión del modelo: se sube SOLO cuando cambia cómo se calcula un pronóstico, y cada cambio se anota en
 # data/changelog.json con su motivo y su efecto en el backtest.
-MODEL_VERSION = "1.4"
+MODEL_VERSION = "1.4.1"
 CHANGELOG_PATH = DATA_DIR / "changelog.json"
 BACKTEST_HISTORY_PATH = DATA_DIR / "backtest_history.json"
 

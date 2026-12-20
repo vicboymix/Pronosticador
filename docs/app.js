@@ -65,6 +65,21 @@ function recentTable(m) {
     <p class="muted">La posición es según la fuerza que calcula el modelo (ataque y defensa), no la clasificación. El modelo ya ajusta cada resultado según el nivel del rival: ganar al líder cuenta más que ganar al colista.</p>` : "";
 }
 
+// Cuándo publica cada fuente el árbitro designado
+const REF_WHEN = { SP1: "la RFEF lo publica el jueves o el viernes", E0: "la Premier lo publica ~1 h antes" };
+
+function renderAlerts(status) {
+  const el = document.getElementById("alerts");
+  const now = Date.now();
+  const items = (status?.alerts || []).filter((a) => !a.kickoff || new Date(a.kickoff).getTime() > now)
+    .map((a) => ({ level: a.level, text: a.text + (a.kickoff ? ` Empieza ${fmtDT(a.kickoff)}.` : "") }));
+  if (status?.last_run) {
+    const h = (now - new Date(status.last_run).getTime()) / 3600e3;
+    if (h > 9) items.unshift({ level: "warn", text: `La última actualización fue hace ${Math.round(h)} h: GitHub está retrasando las ejecuciones programadas.` });
+  }
+  el.innerHTML = items.map((a) => `<div class="alert ${a.level === "error" ? "error" : ""}">${esc(a.text)}</div>`).join("");
+}
+
 function card(m) {
   const p = m.prediction, g = p.goals, c = p.corners, k = p.cards, ctx = p.context || {};
   const fh = p.first_half, sh = p.shots, st = p.sot, sv = p.saves, ab = p.absences;
@@ -77,7 +92,7 @@ function card(m) {
   if (ctx.rest_away != null && ctx.rest_away < 60) tags.push(restTag("visitante", ctx.rest_away, ctx.last_comp_away, ctx.fatigue_away));
   if (ctx.europe_home) tags.push("Local con semana europea");
   if (ctx.europe_away) tags.push("Visitante con semana europea");
-  let ref = p.referee_name ? `Árbitro: ${esc(p.referee_name)}` : "Árbitro pendiente";
+  let ref = p.referee_name ? `Árbitro: ${esc(p.referee_name)}` : `Árbitro pendiente${REF_WHEN[m.league] ? " (" + REF_WHEN[m.league] + ")" : ""}`;
   if (p.referee_name && k && k.referee_avg != null) ref += ` · media ${num(k.referee_avg)} tarjetas (liga ${num(k.league_avg)})`;
   if (ab) {
     const nh = ab.home.filter((x) => x.chance < 75).length, na = ab.away.filter((x) => x.chance < 75).length;
@@ -191,6 +206,7 @@ function renderResults() {
         ${r.hst != null && p.saves ? `<tr><td>Paradas provocadas (esperadas ${num(p.saves.mean)})</td><td class="n">${Math.max(r.hst - r.hg, 0) + Math.max(r.ast - r.ag, 0)}</td></tr>` : ""}
         ${corners != null && p.corners ? `<tr><td>Córners (esperados ${num(p.corners.mean)})</td><td class="n">${corners} ${mark(me.hit_c95)}</td></tr>` : ""}
         ${cards != null && p.cards ? `<tr><td>Tarjetas (esperadas ${num(p.cards.mean)})</td><td class="n">${cards} ${mark(me.hit_k45)}</td></tr>` : ""}
+        ${corners == null && cards == null ? `<tr><td colspan="2" class="muted">Córners, tarjetas y remates: pendientes (football-data.co.uk los publica 2-5 días después del partido)</td></tr>` : ""}
         ${r.hr != null && p.red ? `<tr><td>Expulsión (${pct(p.red.p_any)})</td><td class="n">${r.hr + r.ar > 0 ? "Sí" : "No"}</td></tr>` : ""}
       </table>
       ${m.first ? `<details><summary>Cómo cambió el pronóstico (${m.n_versions} versiones)</summary><table>
@@ -343,6 +359,7 @@ async function main() {
   }
   sel.addEventListener("change", () => { S.league = sel.value; renderAll(); });
   if (status?.last_run) document.getElementById("updated").textContent = `Actualizado ${fmtDT(status.last_run)}`;
+  renderAlerts(status);
   renderAll();
 }
 main();

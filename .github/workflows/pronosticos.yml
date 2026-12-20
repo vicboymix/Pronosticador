@@ -18,34 +18,24 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: ¿Partido a punto de empezar?
-        id: soon
-        run: |
-          if [ "${{ github.event.schedule }}" = "*/15 * * * *" ]; then python3 scripts/soon.py >> "$GITHUB_OUTPUT"; else echo "go=yes" >> "$GITHUB_OUTPUT"; fi
-      - if: steps.soon.outputs.go == 'yes'
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
       - name: Caché de datos de terceros (no se publican)
-        if: steps.soon.outputs.go == 'yes'
         uses: actions/cache@v4
         with:
           path: data/raw
           key: raw-${{ github.run_id }}
           restore-keys: raw-
-      - if: steps.soon.outputs.go == 'yes'
-        run: pip install -r requirements.txt
-      - if: steps.soon.outputs.go == 'yes'
-        run: python -m pytest -q tests
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q tests
       - name: Actualizar, evaluar y pronosticar
-        if: steps.soon.outputs.go == 'yes'
         env:
           FOOTBALL_DATA_ORG_TOKEN: ${{ secrets.FOOTBALL_DATA_ORG_TOKEN }}
           HIGHLIGHTLY_KEY: ${{ secrets.HIGHLIGHTLY_KEY }}
         run: python -m pronosticador all
       - name: Guardar resultados
-        if: steps.soon.outputs.go == 'yes'
         run: |
           git config user.name "pronosticador-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

@@ -81,6 +81,8 @@ def _rfef_designations() -> list[dict]:
                 r = requests.get(RFEF + pdf, headers=UA, timeout=60)
                 r.raise_for_status()
                 items += parse_rfef_text(_pdf_text(r.content))
+            if not pdfs:
+                continue  # artículo de otra categoría (o aún sin PDF): no se guarda y se mira en la próxima pasada
             cache[a] = items
         out += cache[a]
     DIR.mkdir(parents=True, exist_ok=True)

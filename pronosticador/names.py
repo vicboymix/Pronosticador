@@ -186,3 +186,25 @@ def referee_key(name: str | None, league: str) -> str | None:
             return parts[0].title()
         return f"{parts[0][0].upper()} {parts[-1].title()}"
     return " ".join(p.title() for p in parts)
+
+
+def unify_referee_keys(keys) -> dict[str, str]:
+    """Une variantes del mismo árbitro (LaLiga): 'Ricardo De Burgos' -> 'Ricardo De Burgos Bengoechea'.
+
+    Dos claves son la misma persona si empiezan por el mismo nombre de pila y todos los apellidos de la
+    más corta están en la más larga. Si una clave corta encaja con varias largas distintas (ambigua),
+    se deja como está. Se elige como canónica la variante más completa.
+    """
+    uniq = sorted({k for k in keys if isinstance(k, str) and k.strip()}, key=lambda k: (-len(k.split()), k))
+    toks = {k: k.lower().split() for k in uniq}
+    out: dict[str, str] = {}
+    for k in uniq:
+        t = toks[k]
+        if len(t) < 2:
+            continue
+        cands = [c for c in uniq if c != k and len(toks[c]) > len(t) and toks[c][0] == t[0]
+                 and all(x in toks[c][1:] for x in t[1:])]
+        roots = {out.get(c, c) for c in cands}
+        if len(roots) == 1:
+            out[k] = roots.pop()
+    return out

@@ -188,3 +188,49 @@ def test_rfef_designations_parse():
     assert referees.full_referee_name("César Soto", known) == "César Soto Grado"
     assert referees.full_referee_name("Manuel Jesús Orellana", known) == "Manuel Orellana Cid"
     assert referees.full_referee_name("Árbitro Nuevo", known) == "Árbitro Nuevo"
+
+
+def test_unify_referee_keys():
+    keys = ["Ricardo De Burgos", "Ricardo De Burgos Bengoechea", "Francisco Hernandez Maeso",
+            "Francisco Jose Hernandez Maeso", "Jose Munuera Montero", "Jose Sanchez Martinez", "Cesar Soto Grado"]
+    canon = names.unify_referee_keys(keys)
+    assert canon == {"Ricardo De Burgos": "Ricardo De Burgos Bengoechea",
+                     "Francisco Hernandez Maeso": "Francisco Jose Hernandez Maeso"}
+    # ambiguo: "Jose Sanchez" encaja con dos árbitros distintos y no se toca
+    assert "Jose Sanchez" not in names.unify_referee_keys(["Jose Sanchez", "Jose Sanchez Martinez",
+                                                           "Jose Luis Sanchez Ruiz"])
+
+
+def test_alerts(tmp_path):
+    from pronosticador import pipeline
+    now = dt.datetime(2026, 12, 20, 12, 0, tzinfo=dt.timezone.utc)
+    iso = lambda t: t.strftime("%Y-%m-%dT%H:%M:%SZ")
+    with db.connect(tmp_path / "a.sqlite") as con:
+        for key, lg, mins, ref in (("a", "SP1", 120, None), ("b", "SP1", 60 * 48, None), ("c", "E0", 20, None),
+                                   ("d", "E0", 120, None), ("e", "SP1", 60, "X")):
+            con.execute("INSERT INTO matches(match_key, league, season, kickoff_utc, home, away, status, referee) "
+                        "VALUES (?,?,2026,?,?,?, 'TIMED', ?)", (key, lg, iso(now + dt.timedelta(minutes=mins)),
+                                                                 key + "1", key + "2", ref))
+        upd = {"fdorg": True, "referees": {"SP1": 0, "E0": "error: 403"},
+               "leagues": {"SP1": {"source": "football-data.org", "last_history_date": "2026-12-01"},
+                           "E0": {"source": "football-data.co.uk/fixtures", "last_history_date": "2026-12-19"}}}
+        al = pipeline.alerts(con, now, upd)
+    refs = sorted(a["text"].split(" del ")[1].split(" (")[0] for a in al if a["kind"] == "referee")
+    assert refs == ["a1 - a2", "c1 - c2"]
+    srcs = " ".join(a["text"] for a in al if a["kind"] == "source")
+    assert "premierleague.com" in srcs and "respaldo" in srcs and "19 días" in srcs
+
+
+def test_previas_plan(monkeypatch):
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("previas", Path(__file__).parent.parent / "scripts" / "previas.py")
+    monkeypatch.setattr("sys.argv", ["previas.py", "40,15", "340"])
+    pv = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pv)
+    now = dt.datetime(2026, 12, 20, 12, 30, tzinfo=dt.timezone.utc)
+    end = now + dt.timedelta(minutes=340)
+    k = lambda h, m: dt.datetime(2026, 12, 20, h, m, tzinfo=dt.timezone.utc)
+    plan = pv.plan(now, end, [k(13, 0), k(14, 0), k(18, 15)])
+    # el de las 13:00 ya va tarde para la de 40 min: se lanza ya y luego la de 15 min
+    assert [t for t, _ in plan] == [now, k(12, 45), k(13, 20), k(13, 45), k(17, 35), k(18, 0)]
