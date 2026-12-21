@@ -692,6 +692,15 @@ function renderCalc() {
   }
   const odds = parseFloat(String(S.calc.odds || "").replace(",", "."));
   const ev = pJoint != null && odds > 1 ? pJoint * odds - 1 : null;
+  // Cuánto apostar: un cuarto de Kelly sobre el bank actual, con tope por número de selecciones
+  const bank = parseFloat(String(S.calc.bank || "").replace(",", "."));
+  const cap = legs.length <= 1 ? 0.05 : legs.length <= 3 ? 0.02 : 0.01;
+  const kelly = ev != null && odds > 1 ? ev / (odds - 1) : null;
+  const frac = kelly != null && ev >= 0.05 ? Math.min(kelly / 4, cap) : 0;
+  const stakeTxt = !(bank > 0) || ev == null ? "" : frac > 0
+    ? `<p><b>Apuesta sugerida: ${(bank * frac).toFixed(2).replace(".", ",")} €</b> (${(frac * 100).toFixed(1).replace(".", ",")}% del bank).
+       <span class="muted">Un cuarto de Kelly, con un tope del ${cap * 100}% para ${legs.length <= 1 ? "apuestas simples" : legs.length <= 3 ? "combinadas de 2-3 selecciones" : "combinadas de 4 o más"}.</span></p>`
+    : `<p><b>Apuesta sugerida: nada.</b> <span class="muted">Sin un valor de al menos +5% no compensa arriesgar el bank.</span></p>`;
   const verdict = ev == null ? "" : ev >= 0.05 ? `<span class="ok"><b>Con valor</b></span>: la casa paga más de lo que el modelo cree justo.`
     : ev > -0.05 ? `<b>Cuota justa</b>: prácticamente lo que el modelo cree que vale.` : `<span class="bad"><b>Sin valor</b></span>: la casa paga menos de lo que el modelo cree justo.`;
 
@@ -717,6 +726,13 @@ function renderCalc() {
         ${kpi("Valor esperado", ev == null ? "–" : sgn(ev) + `<div class="sub">por cada euro apostado</div>`)}
       </div>
       ${verdict ? `<p>${verdict}</p>` : `<p class="muted">Escribe la cuota de la casa para ver si tiene valor.</p>`}
+      <div class="repfilters"><input id="c-bank" inputmode="decimal" placeholder="Tu bank actual en € (opcional)" value="${esc(S.calc.bank || "")}"><span></span></div>
+      ${stakeTxt}
+      <details><summary>Cómo se calcula la apuesta sugerida</summary><p class="muted">Se usa el criterio de Kelly, que dice qué parte del bank
+        apostar para hacerlo crecer lo más rápido posible según la ventaja que tengas (probabilidad × cuota − 1) y la cuota. Como las probabilidades
+        del modelo tienen margen de error, se apuesta solo un cuarto de lo que dice Kelly y nunca más del 5% en una simple, del 2% en una combinada
+        de 2-3 selecciones ni del 1% con 4 o más. Calcula siempre sobre el bank que tengas en ese momento: si baja, las apuestas bajan solas, y así
+        varias fallidas seguidas no lo hunden (con un 2% por apuesta, 5 fallos seguidos dejan el bank en un 90%). Si no hay valor, no se apuesta.</p></details>
       <p class="muted">Cada selección usa la misma probabilidad que la ficha del partido. La relación entre selecciones del mismo partido (por ejemplo, más tiros a puerta suele traer más paradas y más goles) se mide en el backtest comparando lo que pasó con lo que se esperaba.
       ${noCorr ? "<b>Todavía no hay relaciones medidas: se calcula como si fueran independientes.</b>" : ""}
       Son estimaciones: con un margen de error de unos puntos, un valor de ±5% es casi un empate. Las casas cobran margen en cada selección, por eso las combinadas largas casi nunca tienen valor. Esto son probabilidades, no consejos de apuesta.</p>`
@@ -734,6 +750,7 @@ function renderCalc() {
   });
   el.querySelectorAll(".btn-x").forEach((b) => b.addEventListener("click", () => { S.calc.legs.splice(+b.dataset.i, 1); rerender(); }));
   document.getElementById("c-clear")?.addEventListener("click", () => { S.calc.legs = []; S.calc.odds = ""; rerender(); });
+  document.getElementById("c-bank")?.addEventListener("change", (e) => { S.calc.bank = e.target.value; rerender(); });
   const oddsEl = document.getElementById("c-odds");
   oddsEl?.addEventListener("change", (e) => { S.calc.odds = e.target.value; rerender(); });
 }
