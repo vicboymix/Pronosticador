@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from . import champions, config, db, espn_stats, odds, value, fdcouk, fdorg, fpl, highlightly, names, referees, othercomps, understat
+from . import champions, config, db, drift, espn_stats, odds, value, fdcouk, fdorg, fpl, highlightly, names, referees, othercomps, understat
 from .evaluation import (calibration_table, fit_calibration, match_metrics, result_dict, summarize,
                          tune, walk_forward)
 from .forecast import LeagueModels, fingerprint, load_params, prepare
@@ -764,6 +764,7 @@ def build_site(status: dict | None = None) -> None:
             "JOIN outcomes o USING(match_key) LEFT JOIN prediction_checks c USING(match_key) "
             "ORDER BY m.kickoff_utc DESC").fetchall()
         history_out, per_league, per_round, per_version = [], {}, {}, {}
+        drift_entries = []
         checks = {"n": 0, "near": 0, "late": 0, "unknown": 0}
         for r in hist_rows:
             met = json.loads(r["metrics"])
@@ -776,6 +777,8 @@ def build_site(status: dict | None = None) -> None:
             else:
                 checks["late"] += 1
             pay = json.loads(r["payload"])
+            drift_entries.append((r["league"], drift.picks(pay, {k: r[k] for k in (
+                "hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hthg", "htag")})))
             per_league.setdefault(r["league"], []).append(met)
             rnd = r["matchday"] if r["matchday"] is not None else (r["stage"] or "?")
             per_round.setdefault((r["league"], rnd), {"from": r["kickoff_utc"], "rows": []})
@@ -817,6 +820,7 @@ def build_site(status: dict | None = None) -> None:
     _dump("metrics.json", {"generated_at": _iso(now), "leagues": leagues, "live": _round_tree(live),
                            "backtest": _round_tree(bt), "predictions_stored": n_preds,
                            "rounds": _round_tree(rounds), "versions": _round_tree(versions),
+                           "drift": _round_tree(drift.summarize(drift_entries)),
                            "checks": {**checks, "late_after_min": LATE_CHECK_MIN},
                            "model_version": config.MODEL_VERSION,
                            "changelog": json.loads(config.CHANGELOG_PATH.read_text()) if config.CHANGELOG_PATH.exists() else [],

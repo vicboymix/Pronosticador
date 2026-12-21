@@ -73,6 +73,7 @@ function renderAlerts(status) {
   const now = Date.now();
   const items = (status?.alerts || []).filter((a) => !a.kickoff || new Date(a.kickoff).getTime() > now)
     .map((a) => ({ level: a.level, text: a.text + (a.kickoff ? ` Empieza ${fmtDT(a.kickoff)}.` : "") }));
+  items.push(...driftAlerts());
   if (status?.last_run) {
     const h = (now - new Date(status.last_run).getTime()) / 3600e3;
     if (h > 9) items.unshift({ level: "warn", text: `La última actualización fue hace ${Math.round(h)} h: GitHub está retrasando las ejecuciones programadas.` });
@@ -298,6 +299,41 @@ function traceability(M) {
   return html;
 }
 
+const DRIFT_TXT = { pocos_datos: "Pocos datos", ok: "En línea", acierta_menos: "⚠️ Por debajo", acierta_mas: "⚠️ Por encima" };
+function driftRows(gs, minN) {
+  return gs.map((g) => `<tr class="${g.status.startsWith("acierta") ? "miss" : ""}"><td>${esc(g.label)}</td><td class="n">${g.n}${g.n < minN ? `<span class="muted">/${minN}</span>` : ""}</td>
+    <td class="n">${pct(g.hit_rate)}</td><td class="n">${pct(g.expected)}</td>
+    <td class="${g.status === "ok" ? "ok" : g.status === "pocos_datos" ? "muted" : "bad"}">${DRIFT_TXT[g.status] || g.status}</td></tr>`).join("");
+}
+function driftSection(M) {
+  const D = M.drift;
+  if (!D || !D.leagues) return "";
+  const lg = S.league || "ALL", L = D.leagues[lg];
+  if (!L) return "";
+  const head = `<tr><th></th><th class="n">N</th><th class="n">Acierto</th><th class="n">Esp.</th><th>Estado</th></tr>`;
+  return `<h2>Vigilancia del modelo</h2>
+    <p class="muted">Con los pronósticos reales guardados antes de cada partido. Para cada mercado y tramo se compara el acierto con
+    el esperado (la media de las probabilidades dadas). Solo se marca un aviso cuando hay al menos ${D.min_n} pronósticos y la
+    diferencia es mayor de lo que explicaría la suerte (más de ${String(D.z_alert).replace(".", ",")} desviaciones típicas). "Por debajo" quiere decir
+    que el modelo se está confiando de más en ese grupo; "por encima", que se queda corto. Es la señal para revisar ese mercado,
+    no una corrección automática (la recalibración semanal ya ajusta lo que mejora fuera de muestra).</p>
+    <h3>Por mercado</h3><table class="stats">${head}${driftRows(L.markets, D.min_n)}</table>
+    <h3>Por tramo de probabilidad</h3><table class="stats">${head}${driftRows(L.bins, D.min_n)}</table>`;
+}
+function driftAlerts() {
+  const D = S.data.metrics?.drift;
+  if (!D || !D.leagues) return [];
+  const flags = [];
+  for (const [lg, L] of Object.entries(D.leagues)) {
+    for (const g of [...L.markets, ...L.bins]) {
+      if (!g.status.startsWith("acierta")) continue;
+      flags.push(`${g.label} (${lg === "ALL" ? "todas las ligas" : leagueName(lg)}): ${pct(g.hit_rate)} de acierto frente a ${pct(g.expected)} esperado`);
+    }
+  }
+  if (!flags.length) return [];
+  return [{ level: "warn", text: `Vigilancia del modelo: ${flags.length === 1 ? "un grupo se sale" : flags.length + " grupos se salen"} de lo esperado. ${flags.slice(0, 3).join("; ")}${flags.length > 3 ? "; …" : "."} Detalle en Rendimiento.` }];
+}
+
 function renderMetrics() {
   const el = document.getElementById("rendimiento");
   const M = S.data.metrics || {};
@@ -318,7 +354,7 @@ function renderMetrics() {
     html += calibTable(L.calibration?.["cards_over_4.5"], "más de 4,5 tarjetas");
   }
   if (M.live_value) html += valueMetrics(M, codes);
-  html = traceability(M) + html;
+  html = driftSection(M) + traceability(M) + html;
   el.innerHTML = html;
 }
 
