@@ -711,24 +711,33 @@ function jointProb(m, legs, N = 40000) {
 // Combinada "segura": en cada mercado, la línea con más cuota que aún tiene al menos TARGET de probabilidad;
 // se añaden de la más probable a la menos mientras la combinada siga por encima de MIN_JOINT.
 const SAFE_TARGET = 0.85, SAFE_MIN_JOINT = 0.5, SAFE_MAX_LEGS = 5;
-// Línea más baja de "más de" que ofrece la casa en cada mercado (configurable en la calculadora).
-// Bet365 empieza las paradas de cada portero en "más de 2,5".
-const DEFAULT_MINS = { saves_gk_h: 2.5, saves_gk_a: 2.5 };
+// Líneas de "más de" que ofrece la casa en cada mercado (editables en la calculadora).
+// Por defecto, las de Bet365 que conocemos: paradas de portero desde 2,5 y remates de 2 en 2.
+const DEFAULT_LINES = { saves_gk_h: "2,5 3,5 4,5 5,5 6,5 7,5", saves_gk_a: "2,5 3,5 4,5 5,5 6,5 7,5",
+  shots: "16,5 18,5 20,5 22,5 24,5 26,5 28,5 30,5 32,5" };
 const SUGGEST_MARKETS = ["goals", "fh", "corners", "cards", "shots", "sot", "saves", "saves_gk_h", "saves_gk_a"];
-const minLine = (market) => { const v = (S.calc.mins || {})[market]; return v === undefined ? DEFAULT_MINS[market] ?? null : v; };
+const lineText = (market) => { const v = (S.calc.lines || {})[market]; return v == null ? DEFAULT_LINES[market] || "" : v; };
+// null = cualquier línea; "no" = la casa no lo ofrece; si no, la lista de líneas
+function offeredLines(market) {
+  const t = lineText(market).trim().toLowerCase();
+  if (!t) return null;
+  if (t === "no" || t === "-") return "no";
+  const xs = t.split(/[\s;]+/).map((x) => parseFloat(x.replace(",", "."))).filter((x) => Number.isFinite(x));
+  return xs.length ? xs : null;
+}
 function suggestCombo(m) {
   const cands = [];
   const perGk = S.calc.savesMode === "gk";
   for (const [market, mk] of Object.entries(CALC_MARKETS)) {
     if (mk.team && !market.startsWith("saves_gk")) continue;   // la sugerencia usa los totales del partido
     if (market === "saves" ? perGk : market.startsWith("saves_gk") && !perGk) continue;
-    const minL = minLine(market);
-    if (minL === "no") continue;   // la casa no ofrece este mercado
+    const offered = offeredLines(market);
+    if (offered === "no") continue;   // la casa no ofrece este mercado
     let best = null;
     const opts = mk.opts ? mk.opts.map(([k]) => ({ pick: k, line: null }))
       : Array.from({ length: mk.lines[1] - mk.lines[0] + 1 }, (_, i) => mk.lines[0] + i).map((x) => ({ pick: "mas", line: x }));   // "más de": las líneas bajas que más se ofrecen
     for (const o of opts) {
-      if (minL != null && o.line != null && o.line < minL) continue;
+      if (offered && o.line != null && !offered.some((x) => Math.abs(x - o.line) < 1e-6)) continue;
       const leg = { key: m.key, market, ...o };
       const p = legProb(m, leg);
       if (p == null || p < SAFE_TARGET || p > 0.95) continue;   // por encima del 95% la casa apenas paga
@@ -801,11 +810,11 @@ function renderCalc() {
       <select id="c-saves"><option value="total" ${S.calc.savesMode !== "gk" ? "selected" : ""}>Sugerencia con paradas de los dos porteros juntas</option>
         <option value="gk" ${S.calc.savesMode === "gk" ? "selected" : ""}>Sugerencia con paradas de cada portero (como Bet365)</option></select>
       <details><summary>Líneas que ofrece tu casa</summary>
-        <p class="muted">La sugerencia solo usa líneas de "más de" iguales o mayores que la mínima de cada mercado. Si tu casa no ofrece un mercado, márcalo como "no lo ofrece".</p>
-        <table>${SUGGEST_MARKETS.map((k) => { const mk = CALC_MARKETS[k], cur = minLine(k);
-          const vals = ["", ...Array.from({ length: Math.min(mk.lines[1] - mk.lines[0] + 1, 12) }, (_, i) => mk.lines[0] + i), "no"];
-          return `<tr><td>${esc(mkLabel(mk, calcMatch(f.key) || { home: "local", away: "visitante" }))}</td><td><select class="c-min" data-k="${k}">${vals.map((v) =>
-            `<option value="${v}" ${String(cur ?? "") === String(v) ? "selected" : ""}>${v === "" ? "Cualquiera" : v === "no" ? "No lo ofrece" : "Desde más de " + fmtLine(v)}</option>`).join("")}</select></td></tr>`; }).join("")}</table>
+        <p class="muted">La sugerencia solo usa las líneas de "más de" que escribas para cada mercado, separadas por espacios (por ejemplo, "20,5 22,5 24,5").
+          Déjalo vacío si tu casa ofrece cualquier línea, o escribe "no" si no ofrece ese mercado. "Más de 2" en la casa es la línea 2,5.</p>
+        <table>${SUGGEST_MARKETS.map((k) => `<tr><td>${esc(mkLabel(CALC_MARKETS[k], calcMatch(f.key) || { home: "local", away: "visitante" }))}</td>
+          <td><input class="c-lines" data-k="${k}" value="${esc(lineText(k))}" placeholder="Cualquiera"></td></tr>`).join("")}</table>
+        <button id="c-lines-reset" class="btn ghost">Volver a las de Bet365</button>
       </details>
     </div>
     ${legs.length ? `<table class="picks"><tr><th>Selección</th><th class="n">Prob. app</th><th></th></tr>
@@ -841,10 +850,10 @@ function renderCalc() {
     S.calc.legs.push({ key: f.key, market: f.market, pick, line: line == null ? null : parseFloat(line) });
     rerender();
   });
-  el.querySelectorAll(".c-min").forEach((sel) => sel.addEventListener("change", (e) => {
-    S.calc.mins = { ...(S.calc.mins || {}), [sel.dataset.k]: e.target.value === "" ? null : e.target.value === "no" ? "no" : parseFloat(e.target.value) };
-    calcSave();
+  el.querySelectorAll(".c-lines").forEach((inp) => inp.addEventListener("change", (e) => {
+    S.calc.lines = { ...(S.calc.lines || {}), [inp.dataset.k]: e.target.value }; calcSave();
   }));
+  document.getElementById("c-lines-reset")?.addEventListener("click", () => { S.calc.lines = {}; calcSave(); renderCalc(); });
   document.getElementById("c-saves").addEventListener("change", (e) => { S.calc.savesMode = e.target.value; calcSave(); });
   document.getElementById("c-safe").addEventListener("click", () => {
     const m = calcMatch(f.key);
