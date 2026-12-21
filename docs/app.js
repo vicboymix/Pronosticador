@@ -773,6 +773,34 @@ function minOddsTable(m) {
     </table></details>`;
 }
 
+// Resultado que depende de la cuota y del bank: se recalcula al escribir, sin redibujar la calculadora
+function calcResult(pJoint, pIndep, nLegs, showIndep) {
+  const odds = parseFloat(String(S.calc.odds || "").replace(",", "."));
+  const ev = pJoint != null && odds > 1 ? pJoint * odds - 1 : null;
+  const bank = parseFloat(String(S.calc.bank || "").replace(",", "."));
+  // Cuánto apostar: un cuarto de Kelly sobre el bank actual, con tope por número de selecciones
+  const cap = nLegs <= 1 ? 0.05 : nLegs <= 3 ? 0.02 : 0.01;
+  const frac = ev != null && ev >= 0.05 ? Math.min(ev / (odds - 1) / 4, cap) : 0;
+  const capTxt = nLegs <= 1 ? "apuestas simples" : nLegs <= 3 ? "combinadas de 2-3 selecciones" : "combinadas de 4 o más";
+  const verdict = ev == null ? `<p class="muted">Escribe la cuota de la casa para ver si tiene valor.</p>`
+    : ev >= 0.05 ? `<p><span class="ok"><b>Con valor</b></span>: la casa paga más de lo que el modelo cree justo.</p>`
+    : ev > -0.05 ? `<p><b>Cuota justa</b>: prácticamente lo que el modelo cree que vale.</p>` : `<p><span class="bad"><b>Sin valor</b></span>: la casa paga menos de lo que el modelo cree justo.</p>`;
+  let stake;
+  if (!(bank > 0)) stake = `<div class="stake muted">Escribe tu bank para ver cuánto apostar.</div>`;
+  else if (ev == null) stake = `<div class="stake muted">Escribe la cuota de la casa para calcular cuánto apostar de tus ${num(bank, 2).replace(".", ",")} €.</div>`;
+  else if (frac > 0) stake = `<div class="stake ok-box"><div class="l">Apuesta sugerida</div><div class="v">${(bank * frac).toFixed(2).replace(".", ",")} €</div>
+      <div class="sub">${(frac * 100).toFixed(1).replace(".", ",")}% de tu bank de ${num(bank, 2).replace(".", ",")} € · un cuarto de Kelly, con tope del ${cap * 100}% en ${capTxt}</div></div>`;
+  else stake = `<div class="stake bad-box"><div class="l">Apuesta sugerida</div><div class="v">0 € · no apuestes</div>
+      <div class="sub">Sin un valor de al menos +5% no compensa arriesgar el bank${pJoint ? `: necesitas una cuota de ${num(1.05 / pJoint, 2).replace(".", ",")} o más` : ""}.</div></div>`;
+  return `<div class="grid">
+      ${kpi("Probabilidad (modelo)", (pJoint == null ? "–" : (pJoint * 100).toFixed(1) + "%") + (showIndep ? `<div class="sub">si fueran independientes: ${(pIndep * 100).toFixed(1)}%</div>` : ""))}
+      ${kpi("Cuota justa", pJoint ? num(1 / pJoint, 2) : "–")}
+      ${kpi("Valor esperado", ev == null ? "–" : sgn(ev) + `<div class="sub">por cada euro apostado</div>`)}
+    </div>
+    ${pJoint ? `<p>Cuota mínima para que tenga valor (+5%): <b>${num(1.05 / pJoint, 2)}</b>. Si la casa da menos, no compensa.</p>` : ""}
+    ${verdict}${stake}`;
+}
+
 function calcSave() { try { localStorage.setItem("calc", JSON.stringify(S.calc)); } catch { /* sin almacenamiento */ } }
 function renderCalc() {
   const el = document.getElementById("combinada");
@@ -798,20 +826,6 @@ function renderCalc() {
     pJoint *= r.p; pIndep *= ls.reduce((a, l) => a * l.p, 1);
     if (ls.length > 1) { anyCorr ||= r.corr; noCorr ||= !r.corr; }
   }
-  const odds = parseFloat(String(S.calc.odds || "").replace(",", "."));
-  const ev = pJoint != null && odds > 1 ? pJoint * odds - 1 : null;
-  // Cuánto apostar: un cuarto de Kelly sobre el bank actual, con tope por número de selecciones
-  const bank = parseFloat(String(S.calc.bank || "").replace(",", "."));
-  const cap = legs.length <= 1 ? 0.05 : legs.length <= 3 ? 0.02 : 0.01;
-  const kelly = ev != null && odds > 1 ? ev / (odds - 1) : null;
-  const frac = kelly != null && ev >= 0.05 ? Math.min(kelly / 4, cap) : 0;
-  const stakeTxt = !(bank > 0) || ev == null ? "" : frac > 0
-    ? `<p><b>Apuesta sugerida: ${(bank * frac).toFixed(2).replace(".", ",")} €</b> (${(frac * 100).toFixed(1).replace(".", ",")}% del bank).
-       <span class="muted">Un cuarto de Kelly, con un tope del ${cap * 100}% para ${legs.length <= 1 ? "apuestas simples" : legs.length <= 3 ? "combinadas de 2-3 selecciones" : "combinadas de 4 o más"}.</span></p>`
-    : `<p><b>Apuesta sugerida: nada.</b> <span class="muted">Sin un valor de al menos +5% no compensa arriesgar el bank.</span></p>`;
-  const verdict = ev == null ? "" : ev >= 0.05 ? `<span class="ok"><b>Con valor</b></span>: la casa paga más de lo que el modelo cree justo.`
-    : ev > -0.05 ? `<b>Cuota justa</b>: prácticamente lo que el modelo cree que vale.` : `<span class="bad"><b>Sin valor</b></span>: la casa paga menos de lo que el modelo cree justo.`;
-
   const matchOpts = ms.map((m) => `<option value="${esc(m.key)}" ${m.key === f.key ? "selected" : ""}>${esc(m.home)} - ${esc(m.away)} · ${fmtDT(m.kickoff)}</option>`).join("");
   el.innerHTML = `<h2>Calculadora de combinadas</h2>
     <p class="muted">"Sugerir combinada segura" elige, en cada mercado del partido, la línea de "más de" que paga más sin bajar del ${SAFE_TARGET * 100}% de probabilidad
@@ -839,16 +853,9 @@ function renderCalc() {
     ${legs.length ? `<table class="picks"><tr><th>Selección</th><th class="n">Prob. app</th><th></th></tr>
       ${legs.map((l, i) => `<tr><td>${esc(l.m.home)} - ${esc(l.m.away)}<div class="sub">${esc(legText(l, l.m))}</div></td><td class="n">${l.p == null ? "–" : pct(l.p)}</td>
         <td class="n"><button class="btn-x" data-i="${i}" aria-label="Quitar">✕</button></td></tr>`).join("")}</table>
-      <div class="repfilters"><input id="c-odds" inputmode="decimal" placeholder="Cuota total de la casa (p. ej. 3,15)" value="${esc(S.calc.odds || "")}"><button id="c-clear" class="btn ghost">Vaciar</button></div>
-      <div class="grid">
-        ${kpi("Probabilidad (modelo)", (pJoint == null ? "–" : (pJoint * 100).toFixed(1) + "%") + (Object.keys(byMatch).length < legs.length ? `<div class="sub">si fueran independientes: ${(pIndep * 100).toFixed(1)}%</div>` : ""))}
-        ${kpi("Cuota justa", pJoint ? num(1 / pJoint, 2) : "–")}
-        ${kpi("Valor esperado", ev == null ? "–" : sgn(ev) + `<div class="sub">por cada euro apostado</div>`)}
-      </div>
-      ${pJoint ? `<p>Cuota mínima para que tenga valor (+5%): <b>${num(1.05 / pJoint, 2)}</b>. Si la casa da menos, no compensa.</p>` : ""}
-      ${verdict ? `<p>${verdict}</p>` : `<p class="muted">Escribe la cuota de la casa para ver si tiene valor.</p>`}
-      <div class="repfilters"><input id="c-bank" inputmode="decimal" placeholder="Tu bank actual en € (opcional)" value="${esc(S.calc.bank || "")}"><span></span></div>
-      ${stakeTxt}
+      <div class="repfilters"><label class="fld">Cuota total de la casa<input id="c-odds" inputmode="decimal" placeholder="p. ej. 3,15" value="${esc(S.calc.odds || "")}"></label><button id="c-clear" class="btn ghost">Vaciar</button></div>
+      <div class="repfilters"><label class="fld">Tu bank en €<input id="c-bank" inputmode="decimal" placeholder="p. ej. 20" value="${esc(S.calc.bank || "")}"></label><span></span></div>
+      <div id="c-res">${calcResult(pJoint, pIndep, legs.length, Object.keys(byMatch).length < legs.length)}</div>
       <details><summary>Cómo se calcula la apuesta sugerida</summary><p class="muted">Se usa el criterio de Kelly, que dice qué parte del bank
         apostar para hacerlo crecer lo más rápido posible según la ventaja que tengas (probabilidad × cuota − 1) y la cuota. Como las probabilidades
         del modelo tienen margen de error, se apuesta solo un cuarto de lo que dice Kelly y nunca más del 5% en una simple, del 2% en una combinada
@@ -891,9 +898,10 @@ function renderCalc() {
   }
   el.querySelectorAll(".btn-x").forEach((b) => b.addEventListener("click", () => { S.calc.legs.splice(+b.dataset.i, 1); rerender(); }));
   document.getElementById("c-clear")?.addEventListener("click", () => { S.calc.legs = []; S.calc.odds = ""; rerender(); });
-  document.getElementById("c-bank")?.addEventListener("change", (e) => { S.calc.bank = e.target.value; rerender(); });
-  const oddsEl = document.getElementById("c-odds");
-  oddsEl?.addEventListener("change", (e) => { S.calc.odds = e.target.value; rerender(); });
+  const refresh = () => { calcSave(); const r = document.getElementById("c-res");
+    if (r) r.innerHTML = calcResult(pJoint, pIndep, legs.length, Object.keys(byMatch).length < legs.length); };
+  document.getElementById("c-bank")?.addEventListener("input", (e) => { S.calc.bank = e.target.value; refresh(); });
+  document.getElementById("c-odds")?.addEventListener("input", (e) => { S.calc.odds = e.target.value; refresh(); });
 }
 
 function renderAll() { renderUpcoming(); renderResults(); renderReport(); renderCalc(); renderMetrics(); }
