@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from . import champions, config, db, odds, value, fdcouk, fdorg, fpl, highlightly, names, referees, othercomps, understat
+from . import champions, config, db, espn_stats, odds, value, fdcouk, fdorg, fpl, highlightly, names, referees, othercomps, understat
 from .evaluation import (calibration_table, fit_calibration, match_metrics, result_dict, summarize,
                          tune, walk_forward)
 from .forecast import LeagueModels, fingerprint, load_params, prepare
@@ -140,8 +140,14 @@ def update() -> dict:
                                     (league, r["team"], r["player"], r["position"], r["status"], r["chance"],
                                      r["news"], r["share"], "fpl", r["news_added"]))
                     n_abs = len(rows)
-            n_out = _update_outcomes(con, league, h, now)
+            try:
+                provisional = espn_stats.fetch(con, league, known, _utcnow())
+            except Exception as e:  # noqa: BLE001
+                log.warning("ESPN %s: %s", league, e)
+                provisional = {}
+            n_out = _update_outcomes(con, league, h, now, provisional)
             status["leagues"][league] = {"matches_upserted": n_up, "outcomes": n_out, "absences": n_abs,
+                                         "espn_provisional": len(provisional),
                                          "history_rows": int(len(h)),
                                          "last_history_date": str(h["date"].max()),
                                          "source": "football-data.org" if got_fdorg else "football-data.co.uk/fixtures"}
@@ -283,8 +289,11 @@ def _fixtures_fallback(con, league, now) -> int:
     return n
 
 
-def _update_outcomes(con, league, h, now) -> int:
+def _update_outcomes(con, league, h, now, provisional: dict | None = None) -> int:
+    """football-data.co.uk manda. Mientras no publica, marcador de football-data.org y, si los hay,
+    córners/tarjetas/remates/descanso provisionales de ESPN (se sustituyen al llegar el CSV)."""
     n = 0
+    provisional = provisional or {}
     idx = {(r.season, r.home, r.away): r for r in h.itertuples(index=False)}
     rows = con.execute("SELECT * FROM matches WHERE league=? AND kickoff_utc < ?", (league, now)).fetchall()
     for m in rows:
@@ -299,6 +308,10 @@ def _update_outcomes(con, league, h, now) -> int:
         elif m["hg"] is not None and m["status"] in FINISHED:
             res = {"hg": m["hg"], "ag": m["ag"]}
             src = "football-data.org"
+            st = provisional.get(m["match_key"])
+            if st:
+                res.update({k: v for k, v in st.items() if v is not None})
+                src = "football-data.org+espn"
         else:
             continue
         cols = ["hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst", "ast", "hthg", "htag",
@@ -744,7 +757,8 @@ def build_site(status: dict | None = None) -> None:
         hist_rows = con.execute(
             "SELECT e.*, m.league, m.kickoff_utc, m.home, m.away, m.referee, m.matchday, m.stage, p.payload, "
             "p.created_at AS pred_at, p.model_version, c.last_checked_utc AS checked_at, "
-            "o.hg, o.ag, o.hc, o.ac, o.hk, o.ak, o.hr, o.ar, o.hs, o.as_, o.hst, o.ast, o.hthg, o.htag, o.hxg, o.axg "
+            "o.hg, o.ag, o.hc, o.ac, o.hk, o.ak, o.hr, o.ar, o.hs, o.as_, o.hst, o.ast, o.hthg, o.htag, o.hxg, o.axg, "
+            "o.source AS out_source "
             "FROM evaluations e "
             "JOIN matches m USING(match_key) JOIN predictions p ON p.id=e.prediction_id "
             "JOIN outcomes o USING(match_key) LEFT JOIN prediction_checks c USING(match_key) "
@@ -779,6 +793,7 @@ def build_site(status: dict | None = None) -> None:
                     "model_version": r["model_version"], "matchday": r["matchday"],
                     "result": {k: r[k] for k in ("hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst",
                                                   "ast", "hthg", "htag", "hxg", "axg")},
+                    "provisional": (r["out_source"] or "") != "football-data.co.uk",
                     "prediction": _round_tree(_slim(pay) | {"top_score": pay["goals"]["top_scores"][0]["score"],
                                                              "top_scores": pay["goals"]["top_scores"],
                                                              "confidence": pay.get("confidence", {}).get("level")}),

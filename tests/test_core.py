@@ -234,3 +234,44 @@ def test_previas_plan(monkeypatch):
     plan = pv.plan(now, end, [k(13, 0), k(14, 0), k(18, 15)])
     # el de las 13:00 ya va tarde para la de 40 min: se lanza ya y luego la de 15 min
     assert [t for t, _ in plan] == [now, k(12, 45), k(13, 20), k(13, 45), k(17, 35), k(18, 0)]
+
+
+def test_espn_provisional_stats():
+    from pronosticador import espn_stats
+    comp = {"status": {"type": {"completed": True}}, "competitors": [
+        {"homeAway": "home", "team": {"id": "1"}, "linescores": [{"displayValue": "1"}, {"displayValue": "1"}]},
+        {"homeAway": "away", "team": {"id": "2"}, "linescores": [{"displayValue": "0"}, {"displayValue": "2"}]}]}
+    stats = lambda c, y, r: [{"name": "wonCorners", "displayValue": str(c)}, {"name": "yellowCards", "displayValue": str(y)},
+                             {"name": "redCards", "displayValue": str(r)}, {"name": "totalShots", "displayValue": "10"},
+                             {"name": "shotsOnTarget", "displayValue": "4"}]
+    card = lambda kind, team, who: {"type": {"type": kind}, "team": {"id": team}, "participants": [{"athlete": {"id": who}}]}
+    d = {"header": {"competitions": [comp]},
+         "boxscore": {"teams": [{"team": {"id": "1"}, "statistics": stats(6, 1, 0)},
+                                {"team": {"id": "2"}, "statistics": stats(3, 1, 1)}]},
+         # el visitante ve una amarilla y otro jugador es expulsado por doble amarilla
+         "keyEvents": [card("yellow-card", "1", "a"), card("yellow-card", "2", "b"), card("yellow-card", "2", "c"),
+                       card("red-card", "2", "c")]}
+    st = espn_stats.parse_summary(d)
+    assert (st["hthg"], st["htag"], st["hc"], st["ac"], st["hst"]) == (1, 0, 6, 3, 4)
+    assert (st["hk"], st["ak"], st["hr"], st["ar"]) == (1, 4, 0, 1)   # 3 amarillas + 1 roja, como football-data.co.uk
+    comp["status"]["type"]["completed"] = False
+    assert espn_stats.parse_summary(d) is None
+
+
+def test_outcomes_prefer_fdcouk(tmp_path):
+    import pandas as pd
+    from pronosticador import pipeline
+    now = "2026-12-21T00:00:00Z"
+    with db.connect(tmp_path / "t.sqlite") as con:
+        pipeline._upsert_match(con, "SP1", 2026, 17, "2026-12-20T15:00:00Z", "Getafe", "Levante", 1, 2, "FINISHED",
+                               None, "football-data.org", 1, 0, now)
+        key = db.match_key("SP1", 2026, "Getafe", "Levante")
+        empty = pd.DataFrame(columns=["season", "home", "away"])
+        pipeline._update_outcomes(con, "SP1", empty, now, {key: {"hc": 4, "ac": 2, "hthg": 0, "htag": 0}})
+        o = con.execute("SELECT * FROM outcomes WHERE match_key=?", (key,)).fetchone()
+        assert (o["source"], o["hg"], o["hc"]) == ("football-data.org+espn", 1, 4)
+        csv = pd.DataFrame([{"season": 2026, "home": "Getafe", "away": "Levante", "hg": 1, "ag": 0, "hc": 5, "ac": 2,
+                             "referee": None}])
+        pipeline._update_outcomes(con, "SP1", csv, now, {key: {"hc": 4, "ac": 2}})
+        o = con.execute("SELECT * FROM outcomes WHERE match_key=?", (key,)).fetchone()
+        assert (o["source"], o["hc"]) == ("football-data.co.uk", 5)
