@@ -207,6 +207,7 @@ function renderResults() {
         ${corners != null && p.corners ? `<tr><td>Córners (esperados ${num(p.corners.mean)})</td><td class="n">${corners} ${mark(me.hit_c95)}</td></tr>` : ""}
         ${cards != null && p.cards ? `<tr><td>Tarjetas (esperadas ${num(p.cards.mean)})</td><td class="n">${cards} ${mark(me.hit_k45)}</td></tr>` : ""}
         ${corners == null && cards == null ? `<tr><td colspan="2" class="muted">Córners, tarjetas y remates: pendientes (football-data.co.uk los publica 2-5 días después del partido)</td></tr>` : ""}
+        ${m.provisional && (corners != null || cards != null || r.hthg != null) ? `<tr><td colspan="2" class="muted">Córners, tarjetas, remates y descanso provisionales (ESPN). Se sustituyen por los oficiales de football-data.co.uk cuando se publican.</td></tr>` : ""}
         ${r.hr != null && p.red ? `<tr><td>Expulsión (${pct(p.red.p_any)})</td><td class="n">${r.hr + r.ar > 0 ? "Sí" : "No"}</td></tr>` : ""}
       </table>
       ${m.first ? `<details><summary>Cómo cambió el pronóstico (${m.n_versions} versiones)</summary><table>
@@ -353,7 +354,8 @@ const binOf = (p) => BINS.findIndex(([lo, hi]) => p >= lo && p < hi);
 // Convierte un partido jugado en la lista de pronósticos evaluables (lo que la app daba como más probable en cada mercado).
 function picksOf(m) {
   const r = m.result, p = m.prediction || {}, g = p.goals || {}, out = [];
-  const add = (market, pick, prob, hit, real) => out.push({ m, market, pick, p: prob, hit, real });
+  const add = (market, pick, prob, hit, real) => out.push({ m, market, pick, p: prob, hit, real,
+    prov: m.provisional && !["1X2", "Goles", "Ambos marcan"].includes(market) && hit != null });
   const ou = (market, unit, line, over, total) => {
     if (over == null) return;
     const isOver = over >= 0.5;
@@ -422,7 +424,7 @@ function pickTable(ps, showMarket = true) {
   const rows = ps.slice().sort((a, b) => b.p - a.p).map((x) => `<tr class="${x.hit === false ? "miss" : ""}">
     <td>${esc(x.m.home)} - ${esc(x.m.away)}<div class="sub">${leagueName(x.m.league)}${x.m.matchday ? " · J" + x.m.matchday : ""}</div></td>
     <td>${showMarket ? `<span class="muted">${esc(x.market)}:</span> ` : ""}${esc(x.pick)}</td><td class="n">${pct(x.p)}</td>
-    <td class="n">${esc(x.real)}</td><td class="n">${x.hit == null ? "<span class=\"muted\">…</span>" : mark(x.hit)}</td></tr>`).join("");
+    <td class="n">${esc(x.real)}${x.prov ? ` <span class="muted" title="Provisional (ESPN)">*</span>` : ""}</td><td class="n">${x.hit == null ? "<span class=\"muted\">…</span>" : mark(x.hit)}</td></tr>`).join("");
   return `<div class="scroll"><table class="picks"><tr><th>Partido</th><th>Pronóstico</th><th class="n">Prob.</th><th class="n">Real</th><th></th></tr>${rows}</table></div>`;
 }
 
@@ -458,6 +460,7 @@ function renderReport() {
   const shown = new Set(ms.map((m) => `${m.league}|${m.matchday}`));
   const pending = (S.data.upcoming?.matches || []).filter((m) => shown.has(`${m.league}|${m.matchday}`)).length;
   const done = picks.filter((x) => x.hit != null), hits = done.filter((x) => x.hit).length;
+  const provN = done.filter((x) => x.prov).length;
   const sc = ms.filter((m) => m.metrics?.hit_score != null), scHits = sc.filter((m) => m.metrics.hit_score).length;
   const inTop = ms.filter((m) => m.prediction?.top_scores), inTopHits = inTop.filter((m) => m.prediction.top_scores.some((s) => s.score === `${m.result.hg}-${m.result.ag}`)).length;
   html += `<div class="grid">
@@ -468,7 +471,8 @@ function renderReport() {
   <p class="muted">Cada pronóstico es la opción que la app daba como más probable en cada mercado, en su versión final congelada antes del partido.
     <b>Esperado</b> = media de las probabilidades que se dieron: si el modelo está bien calibrado, el acierto real debería parecerse.
     <b>Dif.</b> = puntos de acierto por encima (verde) o por debajo (rojo) de lo esperado. Pulsa cada grupo para ver el detalle.
-    Córners, tarjetas y goles de la 1ª parte quedan pendientes hasta que football-data.co.uk los publica (2-5 días).</p>`;
+    Córners, tarjetas, remates y goles de la 1ª parte llegan de ESPN a las pocas horas del partido como provisionales (*) y se
+    sustituyen por los oficiales de football-data.co.uk cuando se publican (2-5 días); el informe se recalcula solo.${provN ? ` Ahora mismo hay ${provN} pronósticos evaluados con datos provisionales.` : ""}</p>`;
 
   const byBin = BINS.map(([, , label], i) => [label, picks.filter((x) => binOf(x.p) === i)]).filter(([, ps]) => ps.length);
   html += groupBlock("Por tramo de probabilidad", byBin, "Probabilidad dada", true);
