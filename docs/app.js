@@ -1,5 +1,6 @@
 "use strict";
-const S = { data: {}, league: "", rep: { sel: "last", market: "" } };
+const S = { data: {}, league: "", rep: { sel: "last", market: "" },
+  calc: (() => { try { return JSON.parse(localStorage.getItem("calc")) || null; } catch { return null; } })() || { legs: [], odds: "", form: { key: "", market: "1x2", pick: "1" } } };
 const pct = (p) => (p == null ? "–" : Math.round(p * 100) + "%");
 const num = (x, d = 1) => (x == null ? "–" : Number(x).toFixed(d));
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -531,7 +532,213 @@ function renderReport() {
   document.getElementById("rep-market").addEventListener("change", (e) => { S.rep.market = e.target.value; renderReport(); });
 }
 
-function renderAll() { renderUpcoming(); renderResults(); renderReport(); renderMetrics(); }
+// ------------------------------------------------------------------ calculadora de combinadas
+
+const lgamma = (x) => {
+  const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5];
+  let y = x, t = x + 5.5; t -= (x + 0.5) * Math.log(t);
+  let ser = 1.000000000190015;
+  for (const ci of c) ser += ci / ++y;
+  return -t + Math.log(2.5066282746310005 * ser / x);
+};
+function countPmf(mean, k, kmax = 80) {
+  const out = [];
+  for (let n = 0; n <= kmax; n++) {
+    out.push(k == null ? Math.exp(n * Math.log(mean) - mean - lgamma(n + 1))
+      : Math.exp(lgamma(n + k) - lgamma(k) - lgamma(n + 1) + k * Math.log(k / (k + mean)) + n * Math.log(mean / (k + mean))));
+  }
+  const s = out.reduce((a, b) => a + b, 0);
+  return out.map((x) => x / s);
+}
+const tail = (pmf, line) => pmf.reduce((a, x, n) => a + (n > line ? x : 0), 0);
+// Dispersión que mejor reproduce las líneas que ya da la app (sin las recalibradas)
+function fitDisp(d, skip) {
+  const lines = Object.keys(d).filter((k) => k.startsWith("over_") && k !== skip).map((k) => [parseFloat(k.slice(5)), d[k]]);
+  if (!lines.length || !d.mean) return null;
+  let best = null, bestErr = Infinity;
+  for (const k of [null, ...Array.from({ length: 60 }, (_, i) => Math.exp(Math.log(1) + i * Math.log(500) / 59))]) {
+    const pmf = countPmf(d.mean, k);
+    const err = lines.reduce((a, [ln, p]) => a + (tail(pmf, ln) - p) ** 2, 0);
+    if (err < bestErr) { bestErr = err; best = k; }
+  }
+  return best;
+}
+const normCdf = (x) => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = 0.3989423 * Math.exp(-x * x / 2);
+  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; };
+function normInv(p) {
+  p = Math.min(Math.max(p, 1e-9), 1 - 1e-9);
+  const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
+  const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+  const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+  const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+  const q = p < 0.02425 ? Math.sqrt(-2 * Math.log(p)) : p > 1 - 0.02425 ? Math.sqrt(-2 * Math.log(1 - p)) : null;
+  if (q == null) { const r = (p - 0.5) ** 2, u = p - 0.5;
+    return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * u / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1); }
+  const v = (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  return p < 0.5 ? v : -v;
+}
+
+const CALC_MARKETS = {
+  "1x2": { label: "Resultado (1X2)", v: "gd", opts: [["1", "Gana el local"], ["X", "Empate"], ["2", "Gana el visitante"], ["1X", "Doble oportunidad 1X"], ["X2", "Doble oportunidad X2"], ["12", "Doble oportunidad 12"]] },
+  btts: { label: "Ambos marcan", v: "btts", opts: [["si", "Sí"], ["no", "No"]] },
+  goals: { label: "Goles totales", v: "tg", lines: [0.5, 6.5] },
+  fh: { label: "Goles en la 1ª parte", v: "fh", key: "first_half", lines: [0.5, 3.5] },
+  corners: { label: "Córners", v: "corners", key: "corners", skip: "over_9.5", lines: [4.5, 16.5] },
+  cards: { label: "Tarjetas", v: "cards", key: "cards", skip: "over_4.5", lines: [0.5, 10.5] },
+  shots: { label: "Remates", v: "shots", key: "shots", lines: [14.5, 36.5] },
+  sot: { label: "Remates a puerta", v: "sot", key: "sot", lines: [2.5, 16.5] },
+  saves: { label: "Paradas", v: "saves", key: "saves", lines: [1.5, 12.5] },
+};
+const calcMatch = (key) => (S.data.upcoming?.matches || []).find((m) => m.key === key);
+const fmtLine = (x) => String(x).replace(".", ",");
+
+// Probabilidad que da la app a una selección (la misma que en la ficha del partido cuando existe)
+function legProb(m, leg) {
+  const P = m.prediction, g = P.goals, mk = CALC_MARKETS[leg.market];
+  if (leg.market === "1x2") {
+    const v = { "1": g.p_home, X: g.p_draw, "2": g.p_away, "1X": g.p_home + g.p_draw, X2: g.p_draw + g.p_away, "12": g.p_home + g.p_away };
+    return v[leg.pick];
+  }
+  if (leg.market === "btts") return leg.pick === "si" ? g.btts : 1 - g.btts;
+  let over;
+  if (leg.market === "goals") over = g["over_" + leg.line] ?? tail(countPmf(g.xg_home + g.xg_away, null), leg.line);
+  else {
+    const d = P[mk.key];
+    if (!d) return null;
+    over = d["over_" + leg.line];
+    if (over == null) over = tail(countPmf(d.mean, leg.market === "fh" ? null : fitDisp(d, mk.skip)), leg.line);
+  }
+  return leg.pick === "mas" ? over : 1 - over;
+}
+function legText(leg) {
+  const mk = CALC_MARKETS[leg.market];
+  if (mk.opts) return `${mk.label}: ${mk.opts.find(([k]) => k === leg.pick)[1]}`;
+  return `${mk.label}: ${leg.pick === "mas" ? "más" : "menos"} de ${fmtLine(leg.line)}`;
+}
+
+function corrFor(league) {
+  const sg = S.data.upcoming?.sgp?.leagues || {};
+  if (sg[league]) return sg[league];
+  const all = Object.values(sg).filter(Boolean);   // Champions: media de las ligas
+  if (!all.length) return null;
+  const vars = all[0].vars;
+  return { vars, corr: vars.map((_, i) => vars.map((_, j) => all.reduce((a, x) => a + x.corr[i][j], 0) / all.length)) };
+}
+function cholesky(a) {
+  const n = a.length, L = a.map(() => Array(n).fill(0));
+  for (let i = 0; i < n; i++) for (let j = 0; j <= i; j++) {
+    let s = a[i][j];
+    for (let k = 0; k < j; k++) s -= L[i][k] * L[j][k];
+    L[i][j] = i === j ? Math.sqrt(Math.max(s, 1e-9)) : s / L[j][j];
+  }
+  return L;
+}
+// Probabilidad de que salgan todas las selecciones de un partido, con cópula normal sobre las sorpresas
+function jointProb(m, legs, N = 40000) {
+  const C = corrFor(m.league);
+  const vars = [...new Set(legs.map((l) => CALC_MARKETS[l.market].v))];
+  if (!C || vars.length === 1 && legs.length === 1) return { p: legs.reduce((a, l) => a * l.p, 1), corr: !!C };
+  const idx = vars.map((v) => C.vars.indexOf(v));
+  const sub = idx.map((i) => idx.map((j) => (i < 0 || j < 0 ? (i === j ? 1 : 0) : C.corr[i][j])));
+  const L = cholesky(sub);
+  const g = m.prediction.goals;
+  const conds = legs.map((l) => {
+    const vi = vars.indexOf(CALC_MARKETS[l.market].v);
+    if (l.market === "1x2") {
+      const lo = normInv(g.p_away), hi = normInv(1 - g.p_home);   // z < lo: gana visitante; z > hi: gana local
+      const f = { "1": (z) => z > hi, X: (z) => z >= lo && z <= hi, "2": (z) => z < lo, "1X": (z) => z >= lo, X2: (z) => z <= hi, "12": (z) => z < lo || z > hi }[l.pick];
+      return (zs) => f(zs[vi]);
+    }
+    const pOver = l.pick === "mas" || l.pick === "si" ? l.p : 1 - l.p, t = normInv(1 - pOver);
+    return l.pick === "mas" || l.pick === "si" ? (zs) => zs[vi] > t : (zs) => zs[vi] <= t;
+  });
+  let seed = 12345;
+  const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  let hit = 0;
+  const e = Array(vars.length), zs = Array(vars.length);
+  for (let s = 0; s < N; s++) {
+    for (let i = 0; i < vars.length; i++) e[i] = Math.sqrt(-2 * Math.log(rnd() || 1e-12)) * Math.cos(2 * Math.PI * rnd());
+    for (let i = 0; i < vars.length; i++) { let z = 0; for (let k = 0; k <= i; k++) z += L[i][k] * e[k]; zs[i] = z; }
+    if (conds.every((f) => f(zs))) hit++;
+  }
+  return { p: hit / N, corr: true };
+}
+
+function calcSave() { try { localStorage.setItem("calc", JSON.stringify(S.calc)); } catch { /* sin almacenamiento */ } }
+function renderCalc() {
+  const el = document.getElementById("combinada");
+  const ms = (S.data.upcoming?.matches || []).filter((m) => !S.league || m.league === S.league);
+  S.calc.legs = S.calc.legs.filter((l) => calcMatch(l.key));   // fuera los partidos ya empezados
+  if (!ms.length && !S.calc.legs.length) { el.innerHTML = `<div class="empty">No hay partidos próximos con pronóstico.</div>`; return; }
+  const f = S.calc.form;
+  if (!ms.some((m) => m.key === f.key)) f.key = ms[0]?.key || "";
+  const mk = CALC_MARKETS[f.market];
+  let pickOpts;
+  if (mk.opts) { pickOpts = mk.opts; if (!mk.opts.some(([k]) => k === f.pick)) f.pick = mk.opts[0][0]; }
+  else {
+    pickOpts = [];
+    for (let x = mk.lines[0]; x <= mk.lines[1]; x++) pickOpts.push([`mas|${x}`, `Más de ${fmtLine(x)}`], [`menos|${x}`, `Menos de ${fmtLine(x)}`]);
+    if (!pickOpts.some(([k]) => k === f.pick)) f.pick = pickOpts[Math.min(pickOpts.length - 1, 2 * Math.floor((mk.lines[1] - mk.lines[0]) / 2))][0];
+  }
+  const legs = S.calc.legs.map((l) => ({ ...l, m: calcMatch(l.key) })).map((l) => ({ ...l, p: legProb(l.m, l) }));
+  const byMatch = {};
+  for (const l of legs) (byMatch[l.key] ||= []).push(l);
+  let pJoint = legs.length ? 1 : null, pIndep = legs.length ? 1 : null, anyCorr = false, noCorr = false;
+  for (const [k, ls] of Object.entries(byMatch)) {
+    const r = jointProb(calcMatch(k), ls);
+    pJoint *= r.p; pIndep *= ls.reduce((a, l) => a * l.p, 1);
+    if (ls.length > 1) { anyCorr ||= r.corr; noCorr ||= !r.corr; }
+  }
+  const odds = parseFloat(String(S.calc.odds || "").replace(",", "."));
+  const ev = pJoint != null && odds > 1 ? pJoint * odds - 1 : null;
+  const verdict = ev == null ? "" : ev >= 0.05 ? `<span class="ok"><b>Con valor</b></span>: la casa paga más de lo que el modelo cree justo.`
+    : ev > -0.05 ? `<b>Cuota justa</b>: prácticamente lo que el modelo cree que vale.` : `<span class="bad"><b>Sin valor</b></span>: la casa paga menos de lo que el modelo cree justo.`;
+
+  const matchOpts = ms.map((m) => `<option value="${esc(m.key)}" ${m.key === f.key ? "selected" : ""}>${esc(m.home)} - ${esc(m.away)} · ${fmtDT(m.kickoff)}</option>`).join("");
+  el.innerHTML = `<h2>Calculadora de combinadas</h2>
+    <p class="muted">Añade las selecciones de tu combinada y la cuota que te da la casa. La app calcula la probabilidad de que salgan todas,
+      teniendo en cuenta que las del mismo partido van relacionadas, y te dice si la cuota merece la pena.</p>
+    <div class="card calcform">
+      <select id="c-match">${matchOpts}</select>
+      <div class="repfilters">
+        <select id="c-market">${Object.entries(CALC_MARKETS).map(([k, v]) => `<option value="${k}" ${k === f.market ? "selected" : ""}>${v.label}</option>`).join("")}</select>
+        <select id="c-pick">${pickOpts.map(([k, l]) => `<option value="${k}" ${k === f.pick ? "selected" : ""}>${l}</option>`).join("")}</select>
+      </div>
+      <button id="c-add" class="btn">Añadir selección</button>
+    </div>
+    ${legs.length ? `<table class="picks"><tr><th>Selección</th><th class="n">Prob. app</th><th></th></tr>
+      ${legs.map((l, i) => `<tr><td>${esc(l.m.home)} - ${esc(l.m.away)}<div class="sub">${esc(legText(l))}</div></td><td class="n">${l.p == null ? "–" : pct(l.p)}</td>
+        <td class="n"><button class="btn-x" data-i="${i}" aria-label="Quitar">✕</button></td></tr>`).join("")}</table>
+      <div class="repfilters"><input id="c-odds" inputmode="decimal" placeholder="Cuota total de la casa (p. ej. 3,15)" value="${esc(S.calc.odds || "")}"><button id="c-clear" class="btn ghost">Vaciar</button></div>
+      <div class="grid">
+        ${kpi("Probabilidad (modelo)", (pJoint == null ? "–" : (pJoint * 100).toFixed(1) + "%") + (Object.keys(byMatch).length < legs.length ? `<div class="sub">si fueran independientes: ${(pIndep * 100).toFixed(1)}%</div>` : ""))}
+        ${kpi("Cuota justa", pJoint ? num(1 / pJoint, 2) : "–")}
+        ${kpi("Valor esperado", ev == null ? "–" : sgn(ev) + `<div class="sub">por cada euro apostado</div>`)}
+      </div>
+      ${verdict ? `<p>${verdict}</p>` : `<p class="muted">Escribe la cuota de la casa para ver si tiene valor.</p>`}
+      <p class="muted">Cada selección usa la misma probabilidad que la ficha del partido. La relación entre selecciones del mismo partido (por ejemplo, más tiros a puerta suele traer más paradas y más goles) se mide en el backtest comparando lo que pasó con lo que se esperaba.
+      ${noCorr ? "<b>Todavía no hay relaciones medidas: se calcula como si fueran independientes.</b>" : ""}
+      Son estimaciones: con un margen de error de unos puntos, un valor de ±5% es casi un empate. Las casas cobran margen en cada selección, por eso las combinadas largas casi nunca tienen valor. Esto son probabilidades, no consejos de apuesta.</p>`
+      : `<p class="muted">Todavía no hay selecciones.</p>`}`;
+
+  const rerender = () => { calcSave(); renderCalc(); };
+  document.getElementById("c-match")?.addEventListener("change", (e) => { f.key = e.target.value; rerender(); });
+  document.getElementById("c-market").addEventListener("change", (e) => { f.market = e.target.value; f.pick = ""; rerender(); });
+  document.getElementById("c-pick").addEventListener("change", (e) => { f.pick = e.target.value; calcSave(); });
+  document.getElementById("c-add").addEventListener("click", () => {
+    if (!f.key) return;
+    const [pick, line] = f.pick.includes("|") ? f.pick.split("|") : [f.pick, null];
+    S.calc.legs.push({ key: f.key, market: f.market, pick, line: line == null ? null : parseFloat(line) });
+    rerender();
+  });
+  el.querySelectorAll(".btn-x").forEach((b) => b.addEventListener("click", () => { S.calc.legs.splice(+b.dataset.i, 1); rerender(); }));
+  document.getElementById("c-clear")?.addEventListener("click", () => { S.calc.legs = []; S.calc.odds = ""; rerender(); });
+  const oddsEl = document.getElementById("c-odds");
+  oddsEl?.addEventListener("change", (e) => { S.calc.odds = e.target.value; rerender(); });
+}
+
+function renderAll() { renderUpcoming(); renderResults(); renderReport(); renderCalc(); renderMetrics(); }
 
 async function main() {
   document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => {
