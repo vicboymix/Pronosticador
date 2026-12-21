@@ -312,3 +312,14 @@ def test_sgp_corr_detects_linked_markets():
     assert abs(c[i("corners"), i("sot")]) < 0.2     # independientes en los datos simulados
     assert np.all(np.linalg.eigvalsh(c) > 0)
     assert sgp.fit_corr(recs[:50]) is None
+
+
+def test_web_version_consistent():
+    """index.html (?v=), app.js (APP_VERSION) y version.json deben llevar la misma versión para que avise de actualizar."""
+    import re
+    from pathlib import Path
+    docs = Path(__file__).resolve().parent.parent / "docs"
+    html = (docs / "index.html").read_text()
+    vs = set(re.findall(r"\?v=([0-9a-z]+)", html))
+    app = re.search(r'APP_VERSION = "([0-9a-z]+)"', (docs / "app.js").read_text()).group(1)
+    assert vs == {app} == {json.loads((docs / "version.json").read_text())["version"]}

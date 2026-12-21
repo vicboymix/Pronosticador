@@ -1,4 +1,5 @@
 "use strict";
+const APP_VERSION = "20261221k";   // igual que ?v= en index.html y que version.json
 const S = { data: {}, league: "", rep: { sel: "last", market: "" },
   calc: (() => { try { return JSON.parse(localStorage.getItem("calc")) || null; } catch { return null; } })() || { legs: [], odds: "", form: { key: "", market: "1x2", pick: "1" } } };
 const pct = (p) => (p == null ? "–" : Math.round(p * 100) + "%");
@@ -921,5 +922,15 @@ async function main() {
   if (status?.last_run) document.getElementById("updated").textContent = `Actualizado ${fmtDT(status.last_run)}`;
   renderAlerts(status);
   renderAll();
+  checkVersion();
+}
+
+// El navegador guarda index.html hasta 10 minutos: si hay una versión nueva publicada, se ofrece recargar
+async function checkVersion() {
+  const v = await load("../version");
+  if (!v || !v.version || v.version === APP_VERSION) return;
+  const el = document.getElementById("alerts");
+  el.insertAdjacentHTML("afterbegin", `<div class="alert" id="newver" style="cursor:pointer"><b>Hay una versión nueva de la app.</b> Pulsa aquí para actualizar.</div>`);
+  document.getElementById("newver").addEventListener("click", () => { location.href = location.pathname + "?v=" + v.version; });
 }
 main();
