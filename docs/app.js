@@ -582,19 +582,42 @@ const CALC_MARKETS = {
   "1x2": { label: "Resultado (1X2)", v: "gd", opts: [["1", "Gana el local"], ["X", "Empate"], ["2", "Gana el visitante"], ["1X", "Doble oportunidad 1X"], ["X2", "Doble oportunidad X2"], ["12", "Doble oportunidad 12"]] },
   btts: { label: "Ambos marcan", v: "btts", opts: [["si", "Sí"], ["no", "No"]] },
   goals: { label: "Goles totales", v: "tg", lines: [0.5, 6.5] },
+  goals_h: { label: (m) => `Goles de ${m.home}`, v: "tg", team: "h", lines: [0.5, 4.5] },
+  goals_a: { label: (m) => `Goles de ${m.away}`, v: "tg", team: "a", lines: [0.5, 4.5] },
   fh: { label: "Goles en la 1ª parte", v: "fh", key: "first_half", lines: [0.5, 3.5] },
   corners: { label: "Córners", v: "corners", key: "corners", skip: "over_9.5", lines: [4.5, 16.5] },
+  corners_h: { label: (m) => `Córners de ${m.home}`, v: "corners", key: "corners", skip: "over_9.5", team: "h", lines: [0.5, 11.5] },
+  corners_a: { label: (m) => `Córners de ${m.away}`, v: "corners", key: "corners", skip: "over_9.5", team: "a", lines: [0.5, 11.5] },
   cards: { label: "Tarjetas", v: "cards", key: "cards", skip: "over_4.5", lines: [0.5, 10.5] },
+  cards_h: { label: (m) => `Tarjetas de ${m.home}`, v: "cards", key: "cards", skip: "over_4.5", team: "h", lines: [0.5, 6.5] },
+  cards_a: { label: (m) => `Tarjetas de ${m.away}`, v: "cards", key: "cards", skip: "over_4.5", team: "a", lines: [0.5, 6.5] },
   shots: { label: "Remates", v: "shots", key: "shots", lines: [14.5, 36.5] },
+  shots_h: { label: (m) => `Remates de ${m.home}`, v: "shots", key: "shots", team: "h", lines: [4.5, 24.5] },
+  shots_a: { label: (m) => `Remates de ${m.away}`, v: "shots", key: "shots", team: "a", lines: [4.5, 24.5] },
   sot: { label: "Remates a puerta", v: "sot", key: "sot", lines: [2.5, 16.5] },
-  saves: { label: "Paradas", v: "saves", key: "saves", lines: [1.5, 12.5] },
+  sot_h: { label: (m) => `Remates a puerta de ${m.home}`, v: "sot", key: "sot", team: "h", lines: [0.5, 10.5] },
+  sot_a: { label: (m) => `Remates a puerta de ${m.away}`, v: "sot", key: "sot", team: "a", lines: [0.5, 10.5] },
+  saves: { label: "Paradas (los dos porteros)", v: "saves", key: "saves", lines: [1.5, 12.5] },
+  // Las paradas del portero local son los tiros a puerta del visitante que no acaban en gol, y al revés
+  saves_gk_h: { label: (m) => `Paradas del portero de ${m.home}`, v: "saves", key: "saves", team: "a", lines: [0.5, 8.5] },
+  saves_gk_a: { label: (m) => `Paradas del portero de ${m.away}`, v: "saves", key: "saves", team: "h", lines: [0.5, 8.5] },
 };
+const mkLabel = (mk, m) => (typeof mk.label === "function" ? mk.label(m) : mk.label);
+// Parte de un equipo en un total (para repartir la relación entre mercados y la dispersión)
+function teamShare(m, mk) {
+  if (!mk.team) return 1;
+  const P = m.prediction;
+  if (mk.v === "tg") return mk.team === "h" ? P.goals.xg_home / (P.goals.xg_home + P.goals.xg_away) : P.goals.xg_away / (P.goals.xg_home + P.goals.xg_away);
+  const d = P[mk.key];
+  return d && d.mean ? d[mk.team === "h" ? "mean_home" : "mean_away"] / d.mean : 0.5;
+}
 const calcMatch = (key) => (S.data.upcoming?.matches || []).find((m) => m.key === key);
 const fmtLine = (x) => String(x).replace(".", ",");
 
 // Probabilidad que da la app a una selección (la misma que en la ficha del partido cuando existe)
 function legProb(m, leg) {
   const P = m.prediction, g = P.goals, mk = CALC_MARKETS[leg.market];
+  if (!mk) return null;
   if (leg.market === "1x2") {
     const v = { "1": g.p_home, X: g.p_draw, "2": g.p_away, "1X": g.p_home + g.p_draw, X2: g.p_draw + g.p_away, "12": g.p_home + g.p_away };
     return v[leg.pick];
@@ -602,18 +625,28 @@ function legProb(m, leg) {
   if (leg.market === "btts") return leg.pick === "si" ? g.btts : 1 - g.btts;
   let over;
   if (leg.market === "goals") over = g["over_" + leg.line] ?? tail(countPmf(g.xg_home + g.xg_away, null), leg.line);
+  else if (mk.v === "tg") over = tail(countPmf(mk.team === "h" ? g.xg_home : g.xg_away, null), leg.line);
   else {
     const d = P[mk.key];
     if (!d) return null;
-    over = d["over_" + leg.line];
-    if (over == null) over = tail(countPmf(d.mean, leg.market === "fh" ? null : fitDisp(d, mk.skip)), leg.line);
+    if (mk.team) {
+      // Binomial negativa del equipo con la misma "p" que la del total: las dos partes suman exactamente el total
+      const mean = d[mk.team === "h" ? "mean_home" : "mean_away"];
+      if (mean == null) return null;
+      const k = fitDisp(d, mk.skip);
+      over = tail(countPmf(mean, k == null ? null : k * mean / d.mean), leg.line);
+    } else {
+      over = d["over_" + leg.line];
+      if (over == null) over = tail(countPmf(d.mean, leg.market === "fh" ? null : fitDisp(d, mk.skip)), leg.line);
+    }
   }
   return leg.pick === "mas" ? over : 1 - over;
 }
-function legText(leg) {
+function legText(leg, m) {
   const mk = CALC_MARKETS[leg.market];
-  if (mk.opts) return `${mk.label}: ${mk.opts.find(([k]) => k === leg.pick)[1]}`;
-  return `${mk.label}: ${leg.pick === "mas" ? "más" : "menos"} de ${fmtLine(leg.line)}`;
+  const label = mkLabel(mk, m || calcMatch(leg.key) || { home: "local", away: "visitante" });
+  if (mk.opts) return `${label}: ${mk.opts.find(([k]) => k === leg.pick)[1]}`;
+  return `${label}: ${leg.pick === "mas" ? "más" : "menos"} de ${fmtLine(leg.line)}`;
 }
 
 function corrFor(league) {
@@ -636,14 +669,24 @@ function cholesky(a) {
 // Probabilidad de que salgan todas las selecciones de un partido, con cópula normal sobre las sorpresas
 function jointProb(m, legs, N = 40000) {
   const C = corrFor(m.league);
-  const vars = [...new Set(legs.map((l) => CALC_MARKETS[l.market].v))];
+  const tok = (l) => { const mk = CALC_MARKETS[l.market]; return mk.v + (mk.team ? "@" + mk.team : ""); };
+  const vars = [...new Set(legs.map(tok))];
   if (!C || vars.length === 1 && legs.length === 1) return { p: legs.reduce((a, l) => a * l.p, 1), corr: !!C };
-  const idx = vars.map((v) => C.vars.indexOf(v));
-  const sub = idx.map((i) => idx.map((j) => (i < 0 || j < 0 ? (i === j ? 1 : 0) : C.corr[i][j])));
+  // Un total es la suma de dos partes independientes (local y visitante): cada parte hereda la relación del total
+  // con los demás mercados en proporción a la raíz de su peso; las dos partes del mismo total no van relacionadas.
+  const info = vars.map((t) => { const [v, team] = t.split("@"); const l = legs.find((x) => tok(x) === t);
+    return { v, team, a: team ? Math.sqrt(teamShare(m, CALC_MARKETS[l.market])) : 1, i: C.vars.indexOf(v) }; });
+  const sub = info.map((x, r) => info.map((y, c) => {
+    if (r === c) return 1;
+    if (x.v === y.v) return x.team && y.team ? 0 : x.a * y.a;
+    const tg = (u) => u.v === "tg" && u.team, gd = (u) => u.v === "gd";
+    if (tg(x) && gd(y) || tg(y) && gd(x)) { const t = tg(x) ? x : y; return (t.team === "h" ? 1 : -1) * t.a; }
+    return x.i < 0 || y.i < 0 ? 0 : C.corr[x.i][y.i] * x.a * y.a;
+  }));
   const L = cholesky(sub);
   const g = m.prediction.goals;
   const conds = legs.map((l) => {
-    const vi = vars.indexOf(CALC_MARKETS[l.market].v);
+    const vi = vars.indexOf(tok(l));
     if (l.market === "1x2") {
       const lo = normInv(g.p_away), hi = normInv(1 - g.p_home);   // z < lo: gana visitante; z > hi: gana local
       const f = { "1": (z) => z > hi, X: (z) => z >= lo && z <= hi, "2": (z) => z < lo, "1X": (z) => z >= lo, X2: (z) => z <= hi, "12": (z) => z < lo || z > hi }[l.pick];
@@ -670,7 +713,10 @@ function jointProb(m, legs, N = 40000) {
 const SAFE_TARGET = 0.85, SAFE_MIN_JOINT = 0.5, SAFE_MAX_LEGS = 5;
 function suggestCombo(m) {
   const cands = [];
+  const perGk = S.calc.savesMode === "gk";
   for (const [market, mk] of Object.entries(CALC_MARKETS)) {
+    if (mk.team && !market.startsWith("saves_gk")) continue;   // la sugerencia usa los totales del partido
+    if (market === "saves" ? perGk : market.startsWith("saves_gk") && !perGk) continue;
     let best = null;
     const opts = mk.opts ? mk.opts.map(([k]) => ({ pick: k, line: null }))
       : Array.from({ length: mk.lines[1] - mk.lines[0] + 1 }, (_, i) => mk.lines[0] + i).map((x) => ({ pick: "mas", line: x }));   // "más de": las líneas bajas que más se ofrecen
@@ -696,7 +742,7 @@ function calcSave() { try { localStorage.setItem("calc", JSON.stringify(S.calc))
 function renderCalc() {
   const el = document.getElementById("combinada");
   const ms = (S.data.upcoming?.matches || []).filter((m) => !S.league || m.league === S.league);
-  S.calc.legs = S.calc.legs.filter((l) => calcMatch(l.key));   // fuera los partidos ya empezados
+  S.calc.legs = S.calc.legs.filter((l) => calcMatch(l.key) && CALC_MARKETS[l.market]);   // fuera los partidos ya empezados
   if (!ms.length && !S.calc.legs.length) { el.innerHTML = `<div class="empty">No hay partidos próximos con pronóstico.</div>`; return; }
   const f = S.calc.form;
   if (!ms.some((m) => m.key === f.key)) f.key = ms[0]?.key || "";
@@ -740,13 +786,15 @@ function renderCalc() {
     <div class="card calcform">
       <select id="c-match">${matchOpts}</select>
       <div class="repfilters">
-        <select id="c-market">${Object.entries(CALC_MARKETS).map(([k, v]) => `<option value="${k}" ${k === f.market ? "selected" : ""}>${v.label}</option>`).join("")}</select>
+        <select id="c-market">${Object.entries(CALC_MARKETS).map(([k, v]) => `<option value="${k}" ${k === f.market ? "selected" : ""}>${esc(mkLabel(v, calcMatch(f.key) || { home: "local", away: "visitante" }))}</option>`).join("")}</select>
         <select id="c-pick">${pickOpts.map(([k, l]) => `<option value="${k}" ${k === f.pick ? "selected" : ""}>${l}</option>`).join("")}</select>
       </div>
       <div class="repfilters"><button id="c-add" class="btn">Añadir selección</button><button id="c-safe" class="btn ghost">Sugerir combinada segura</button></div>
+      <select id="c-saves"><option value="total" ${S.calc.savesMode !== "gk" ? "selected" : ""}>Sugerencia con paradas de los dos porteros juntas</option>
+        <option value="gk" ${S.calc.savesMode === "gk" ? "selected" : ""}>Sugerencia con paradas de cada portero (como Bet365)</option></select>
     </div>
     ${legs.length ? `<table class="picks"><tr><th>Selección</th><th class="n">Prob. app</th><th></th></tr>
-      ${legs.map((l, i) => `<tr><td>${esc(l.m.home)} - ${esc(l.m.away)}<div class="sub">${esc(legText(l))}</div></td><td class="n">${l.p == null ? "–" : pct(l.p)}</td>
+      ${legs.map((l, i) => `<tr><td>${esc(l.m.home)} - ${esc(l.m.away)}<div class="sub">${esc(legText(l, l.m))}</div></td><td class="n">${l.p == null ? "–" : pct(l.p)}</td>
         <td class="n"><button class="btn-x" data-i="${i}" aria-label="Quitar">✕</button></td></tr>`).join("")}</table>
       <div class="repfilters"><input id="c-odds" inputmode="decimal" placeholder="Cuota total de la casa (p. ej. 3,15)" value="${esc(S.calc.odds || "")}"><button id="c-clear" class="btn ghost">Vaciar</button></div>
       <div class="grid">
@@ -778,6 +826,7 @@ function renderCalc() {
     S.calc.legs.push({ key: f.key, market: f.market, pick, line: line == null ? null : parseFloat(line) });
     rerender();
   });
+  document.getElementById("c-saves").addEventListener("change", (e) => { S.calc.savesMode = e.target.value; calcSave(); });
   document.getElementById("c-safe").addEventListener("click", () => {
     const m = calcMatch(f.key);
     if (!m) return;
