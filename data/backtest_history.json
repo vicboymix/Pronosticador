@@ -154,5 +154,57 @@
     "fh_mae": 0.8904
    }
   }
+ },
+ {
+  "date": "2026-12-21T13:33:25Z",
+  "model_version": "1.4.1",
+  "params": {
+   "xi": 0.0045,
+   "w_goals": 0.5,
+   "ridge": 0.5,
+   "use_xg": true
+  },
+  "seasons": [
+   2023,
+   2024,
+   2025,
+   2026
+  ],
+  "leagues": {
+   "SP1": {
+    "n": 1302,
+    "hit_1x2": 0.5269,
+    "logloss_1x2": 0.9746,
+    "mkt_logloss_1x2": 0.9504,
+    "rps": 0.1949,
+    "mkt_rps": 0.1879,
+    "brier_o25": 0.2381,
+    "mkt_brier_o25": 0.2328,
+    "hit_o25": 0.586,
+    "hit_btts": 0.5461,
+    "corners_mae": 2.6344,
+    "cards_mae": 1.9303,
+    "sot_mae": 2.402,
+    "shots_mae": 4.46,
+    "fh_mae": 0.8427
+   },
+   "E0": {
+    "n": 1290,
+    "hit_1x2": 0.5264,
+    "logloss_1x2": 0.9807,
+    "mkt_logloss_1x2": 0.9693,
+    "rps": 0.1991,
+    "mkt_rps": 0.1955,
+    "brier_o25": 0.2424,
+    "mkt_brier_o25": 0.2391,
+    "hit_o25": 0.5729,
+    "hit_btts": 0.5612,
+    "corners_mae": 2.7341,
+    "cards_mae": 1.6994,
+    "sot_mae": 2.4208,
+    "shots_mae": 4.5995,
+    "fh_mae": 0.8904
+   }
+  }
  }
 ]
