@@ -665,6 +665,33 @@ function jointProb(m, legs, N = 40000) {
   return { p: hit / N, corr: true };
 }
 
+// Combinada "segura": en cada mercado, la línea con más cuota que aún tiene al menos TARGET de probabilidad;
+// se añaden de la más probable a la menos mientras la combinada siga por encima de MIN_JOINT.
+const SAFE_TARGET = 0.85, SAFE_MIN_JOINT = 0.5, SAFE_MAX_LEGS = 5;
+function suggestCombo(m) {
+  const cands = [];
+  for (const [market, mk] of Object.entries(CALC_MARKETS)) {
+    let best = null;
+    const opts = mk.opts ? mk.opts.map(([k]) => ({ pick: k, line: null }))
+      : Array.from({ length: mk.lines[1] - mk.lines[0] + 1 }, (_, i) => mk.lines[0] + i).map((x) => ({ pick: "mas", line: x }));   // "más de": las líneas bajas que más se ofrecen
+    for (const o of opts) {
+      const leg = { key: m.key, market, ...o };
+      const p = legProb(m, leg);
+      if (p == null || p < SAFE_TARGET || p > 0.95) continue;   // por encima del 95% la casa apenas paga
+      if (!best || p < best.p) best = { ...leg, p };
+    }
+    if (best) cands.push(best);
+  }
+  cands.sort((a, b) => b.p - a.p);
+  const legs = [];
+  for (const c of cands) {
+    if (legs.length >= SAFE_MAX_LEGS) break;
+    const r = jointProb(m, [...legs, c]);
+    if (r.p >= SAFE_MIN_JOINT) legs.push(c);
+  }
+  return legs.map(({ p, ...l }) => l);
+}
+
 function calcSave() { try { localStorage.setItem("calc", JSON.stringify(S.calc)); } catch { /* sin almacenamiento */ } }
 function renderCalc() {
   const el = document.getElementById("combinada");
@@ -706,6 +733,8 @@ function renderCalc() {
 
   const matchOpts = ms.map((m) => `<option value="${esc(m.key)}" ${m.key === f.key ? "selected" : ""}>${esc(m.home)} - ${esc(m.away)} · ${fmtDT(m.kickoff)}</option>`).join("");
   el.innerHTML = `<h2>Calculadora de combinadas</h2>
+    <p class="muted">"Sugerir combinada segura" elige, en cada mercado del partido, la línea de "más de" que paga más sin bajar del ${SAFE_TARGET * 100}% de probabilidad
+      (por ejemplo, más de 7,5 córners en vez de más de 9,5) y las junta mientras la combinada siga por encima del ${SAFE_MIN_JOINT * 100}%. Puedes quitar o cambiar las que quieras.</p>
     <p class="muted">Añade las selecciones de tu combinada y la cuota que te da la casa. La app calcula la probabilidad de que salgan todas,
       teniendo en cuenta que las del mismo partido van relacionadas, y te dice si la cuota merece la pena.</p>
     <div class="card calcform">
@@ -714,7 +743,7 @@ function renderCalc() {
         <select id="c-market">${Object.entries(CALC_MARKETS).map(([k, v]) => `<option value="${k}" ${k === f.market ? "selected" : ""}>${v.label}</option>`).join("")}</select>
         <select id="c-pick">${pickOpts.map(([k, l]) => `<option value="${k}" ${k === f.pick ? "selected" : ""}>${l}</option>`).join("")}</select>
       </div>
-      <button id="c-add" class="btn">Añadir selección</button>
+      <div class="repfilters"><button id="c-add" class="btn">Añadir selección</button><button id="c-safe" class="btn ghost">Sugerir combinada segura</button></div>
     </div>
     ${legs.length ? `<table class="picks"><tr><th>Selección</th><th class="n">Prob. app</th><th></th></tr>
       ${legs.map((l, i) => `<tr><td>${esc(l.m.home)} - ${esc(l.m.away)}<div class="sub">${esc(legText(l))}</div></td><td class="n">${l.p == null ? "–" : pct(l.p)}</td>
@@ -725,6 +754,7 @@ function renderCalc() {
         ${kpi("Cuota justa", pJoint ? num(1 / pJoint, 2) : "–")}
         ${kpi("Valor esperado", ev == null ? "–" : sgn(ev) + `<div class="sub">por cada euro apostado</div>`)}
       </div>
+      ${pJoint ? `<p>Cuota mínima para que tenga valor (+5%): <b>${num(1.05 / pJoint, 2)}</b>. Si la casa da menos, no compensa.</p>` : ""}
       ${verdict ? `<p>${verdict}</p>` : `<p class="muted">Escribe la cuota de la casa para ver si tiene valor.</p>`}
       <div class="repfilters"><input id="c-bank" inputmode="decimal" placeholder="Tu bank actual en € (opcional)" value="${esc(S.calc.bank || "")}"><span></span></div>
       ${stakeTxt}
@@ -746,6 +776,12 @@ function renderCalc() {
     if (!f.key) return;
     const [pick, line] = f.pick.includes("|") ? f.pick.split("|") : [f.pick, null];
     S.calc.legs.push({ key: f.key, market: f.market, pick, line: line == null ? null : parseFloat(line) });
+    rerender();
+  });
+  document.getElementById("c-safe").addEventListener("click", () => {
+    const m = calcMatch(f.key);
+    if (!m) return;
+    S.calc.legs = suggestCombo(m); S.calc.odds = ""; S.calc.suggested = true;
     rerender();
   });
   el.querySelectorAll(".btn-x").forEach((b) => b.addEventListener("click", () => { S.calc.legs.splice(+b.dataset.i, 1); rerender(); }));
