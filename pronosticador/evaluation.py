@@ -39,6 +39,24 @@ def market_probs(c_h, c_d, c_a):
     return inv / inv.sum()
 
 
+def expected_score(goals: dict) -> dict | None:
+    """Resultado esperado: el marcador más probable dentro del resultado 1X2 más probable.
+
+    El marcador más probable a secas casi siempre es 1-1 (con 1-2 goles esperados por equipo gana a 1-0, 0-1 y 2-1),
+    aunque el modelo dé favorito a uno. Este es coherente con el 1X2 y reparte los marcadores como en la realidad.
+    """
+    ts = goals.get("top_scores") or []
+    if not ts:
+        return None
+    ps = [goals["p_home"], goals["p_draw"], goals["p_away"]]
+    best = ps.index(max(ps))
+    for s in ts:
+        a, b = map(int, s["score"].split("-"))
+        if (0 if a > b else 1 if a == b else 2) == best:
+            return s
+    return ts[0]
+
+
 def match_metrics(pred: dict, res: dict) -> dict:
     """Compara un pronóstico (payload) con el resultado real."""
     g = pred["goals"]
@@ -63,6 +81,9 @@ def match_metrics(pred: dict, res: dict) -> dict:
     m["hit_btts"] = int((g["btts"] > 0.5) == bool(yb))
     top = g["top_scores"][0]["score"] if g.get("top_scores") else None
     m["hit_score"] = int(top == f"{res['hg']}-{res['ag']}")
+    exp = expected_score(g)
+    if exp is not None:
+        m["hit_score_pick"] = int(exp["score"] == f"{res['hg']}-{res['ag']}")
     mk = market_probs(res.get("c_h"), res.get("c_d"), res.get("c_a"))
     if mk is not None:
         m["mkt_logloss_1x2"] = float(-math.log(max(mk[o], 1e-9)))
