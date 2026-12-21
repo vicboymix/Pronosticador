@@ -711,16 +711,24 @@ function jointProb(m, legs, N = 40000) {
 // Combinada "segura": en cada mercado, la línea con más cuota que aún tiene al menos TARGET de probabilidad;
 // se añaden de la más probable a la menos mientras la combinada siga por encima de MIN_JOINT.
 const SAFE_TARGET = 0.85, SAFE_MIN_JOINT = 0.5, SAFE_MAX_LEGS = 5;
+// Línea más baja de "más de" que ofrece la casa en cada mercado (configurable en la calculadora).
+// Bet365 empieza las paradas de cada portero en "más de 2,5".
+const DEFAULT_MINS = { saves_gk_h: 2.5, saves_gk_a: 2.5 };
+const SUGGEST_MARKETS = ["goals", "fh", "corners", "cards", "shots", "sot", "saves", "saves_gk_h", "saves_gk_a"];
+const minLine = (market) => { const v = (S.calc.mins || {})[market]; return v === undefined ? DEFAULT_MINS[market] ?? null : v; };
 function suggestCombo(m) {
   const cands = [];
   const perGk = S.calc.savesMode === "gk";
   for (const [market, mk] of Object.entries(CALC_MARKETS)) {
     if (mk.team && !market.startsWith("saves_gk")) continue;   // la sugerencia usa los totales del partido
     if (market === "saves" ? perGk : market.startsWith("saves_gk") && !perGk) continue;
+    const minL = minLine(market);
+    if (minL === "no") continue;   // la casa no ofrece este mercado
     let best = null;
     const opts = mk.opts ? mk.opts.map(([k]) => ({ pick: k, line: null }))
       : Array.from({ length: mk.lines[1] - mk.lines[0] + 1 }, (_, i) => mk.lines[0] + i).map((x) => ({ pick: "mas", line: x }));   // "más de": las líneas bajas que más se ofrecen
     for (const o of opts) {
+      if (minL != null && o.line != null && o.line < minL) continue;
       const leg = { key: m.key, market, ...o };
       const p = legProb(m, leg);
       if (p == null || p < SAFE_TARGET || p > 0.95) continue;   // por encima del 95% la casa apenas paga
@@ -792,6 +800,13 @@ function renderCalc() {
       <div class="repfilters"><button id="c-add" class="btn">Añadir selección</button><button id="c-safe" class="btn ghost">Sugerir combinada segura</button></div>
       <select id="c-saves"><option value="total" ${S.calc.savesMode !== "gk" ? "selected" : ""}>Sugerencia con paradas de los dos porteros juntas</option>
         <option value="gk" ${S.calc.savesMode === "gk" ? "selected" : ""}>Sugerencia con paradas de cada portero (como Bet365)</option></select>
+      <details><summary>Líneas que ofrece tu casa</summary>
+        <p class="muted">La sugerencia solo usa líneas de "más de" iguales o mayores que la mínima de cada mercado. Si tu casa no ofrece un mercado, márcalo como "no lo ofrece".</p>
+        <table>${SUGGEST_MARKETS.map((k) => { const mk = CALC_MARKETS[k], cur = minLine(k);
+          const vals = ["", ...Array.from({ length: Math.min(mk.lines[1] - mk.lines[0] + 1, 12) }, (_, i) => mk.lines[0] + i), "no"];
+          return `<tr><td>${esc(mkLabel(mk, calcMatch(f.key) || { home: "local", away: "visitante" }))}</td><td><select class="c-min" data-k="${k}">${vals.map((v) =>
+            `<option value="${v}" ${String(cur ?? "") === String(v) ? "selected" : ""}>${v === "" ? "Cualquiera" : v === "no" ? "No lo ofrece" : "Desde más de " + fmtLine(v)}</option>`).join("")}</select></td></tr>`; }).join("")}</table>
+      </details>
     </div>
     ${legs.length ? `<table class="picks"><tr><th>Selección</th><th class="n">Prob. app</th><th></th></tr>
       ${legs.map((l, i) => `<tr><td>${esc(l.m.home)} - ${esc(l.m.away)}<div class="sub">${esc(legText(l, l.m))}</div></td><td class="n">${l.p == null ? "–" : pct(l.p)}</td>
@@ -826,6 +841,10 @@ function renderCalc() {
     S.calc.legs.push({ key: f.key, market: f.market, pick, line: line == null ? null : parseFloat(line) });
     rerender();
   });
+  el.querySelectorAll(".c-min").forEach((sel) => sel.addEventListener("change", (e) => {
+    S.calc.mins = { ...(S.calc.mins || {}), [sel.dataset.k]: e.target.value === "" ? null : e.target.value === "no" ? "no" : parseFloat(e.target.value) };
+    calcSave();
+  }));
   document.getElementById("c-saves").addEventListener("change", (e) => { S.calc.savesMode = e.target.value; calcSave(); });
   document.getElementById("c-safe").addEventListener("click", () => {
     const m = calcMatch(f.key);
