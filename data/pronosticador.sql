@@ -1627,7 +1627,7 @@ INSERT INTO "prediction_checks" VALUES('SP1-2026-Celta-Ath Madrid','2026-12-20T1
 INSERT INTO "prediction_checks" VALUES('SP1-2026-Getafe-Levante','2026-12-20T17:30:00Z','2026-12-20T17:15:24Z',27);
 INSERT INTO "prediction_checks" VALUES('SP1-2026-Alaves-Elche','2026-12-20T17:30:00Z','2026-12-20T17:15:24Z',27);
 INSERT INTO "prediction_checks" VALUES('SP1-2026-La Coruna-Real Madrid','2026-12-20T20:00:00Z','2026-12-20T19:46:15Z',30);
-INSERT INTO "prediction_checks" VALUES('SP1-2026-Ath Bilbao-Betis','2026-12-21T20:00:00Z','2026-12-21T19:21:29Z',36);
+INSERT INTO "prediction_checks" VALUES('SP1-2026-Ath Bilbao-Betis','2026-12-21T20:00:00Z','2026-12-21T19:47:00Z',37);
 INSERT INTO "prediction_checks" VALUES('E0-2026-Brentford-Newcastle','2026-12-19T12:30:00Z','2026-12-19T11:56:59Z',9);
 INSERT INTO "prediction_checks" VALUES('E0-2026-Leeds-Fulham','2026-12-19T15:00:00Z','2026-12-19T14:10:35Z',10);
 INSERT INTO "prediction_checks" VALUES('E0-2026-Man City-Hull','2026-12-19T15:00:00Z','2026-12-19T14:10:35Z',10);
@@ -1637,27 +1637,27 @@ INSERT INTO "prediction_checks" VALUES('E0-2026-Brighton-Ipswich','2026-12-20T14
 INSERT INTO "prediction_checks" VALUES('E0-2026-Nott''m Forest-Everton','2026-12-20T14:00:00Z','2026-12-20T13:46:54Z',21);
 INSERT INTO "prediction_checks" VALUES('E0-2026-Sunderland-Crystal Palace','2026-12-20T14:00:00Z','2026-12-20T13:46:54Z',21);
 INSERT INTO "prediction_checks" VALUES('E0-2026-Arsenal-Man United','2026-12-20T16:30:00Z','2026-12-20T16:16:35Z',25);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Chelsea-Aston Villa','2026-12-21T20:00:00Z','2026-12-21T19:21:29Z',36);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Aston Villa-Leeds','2026-12-26T12:30:00Z','2026-12-21T19:21:29Z',36);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Everton-Sunderland','2026-12-26T15:00:00Z','2026-12-21T19:21:29Z',36);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Fulham-Brighton','2026-12-26T15:00:00Z','2026-12-21T19:21:29Z',36);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Tottenham-Bournemouth','2026-12-26T15:00:00Z','2026-12-21T19:21:29Z',36);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Ipswich-Brentford','2026-12-26T15:00:00Z','2026-12-21T19:21:29Z',36);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Hull-Liverpool','2026-12-26T17:30:00Z','2026-12-21T19:21:29Z',36);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Newcastle-Man City','2026-12-26T20:00:00Z','2026-12-21T19:21:29Z',36);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Coventry-Chelsea','2026-12-27T14:00:00Z','2026-12-21T19:21:29Z',36);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Man United-Nott''m Forest','2026-12-27T16:30:00Z','2026-12-21T19:21:29Z',36);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Crystal Palace-Arsenal','2026-12-27T19:00:00Z','2026-12-21T19:21:29Z',34);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Hull-Leeds','2026-12-29T19:30:00Z','2026-12-21T19:21:29Z',22);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Tottenham-Brighton','2026-12-29T19:30:00Z','2026-12-21T19:21:29Z',22);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Everton-Man City','2026-12-29T20:15:00Z','2026-12-21T19:21:29Z',22);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Fulham-Arsenal','2026-12-30T19:30:00Z','2026-12-21T19:21:29Z',7);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Coventry-Brentford','2026-12-30T19:30:00Z','2026-12-21T19:21:29Z',7);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Newcastle-Nott''m Forest','2026-12-30T19:30:00Z','2026-12-21T19:21:29Z',7);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Man United-Sunderland','2026-12-30T19:30:00Z','2026-12-21T19:21:29Z',7);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Crystal Palace-Bournemouth','2026-12-30T19:30:00Z','2026-12-21T19:21:29Z',7);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Aston Villa-Liverpool','2026-12-30T20:15:00Z','2026-12-21T19:21:30Z',6);
-INSERT INTO "prediction_checks" VALUES('E0-2026-Ipswich-Chelsea','2026-12-30T20:15:00Z','2026-12-21T19:21:30Z',6);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Chelsea-Aston Villa','2026-12-21T20:00:00Z','2026-12-21T19:47:00Z',37);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Aston Villa-Leeds','2026-12-26T12:30:00Z','2026-12-21T19:47:00Z',37);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Everton-Sunderland','2026-12-26T15:00:00Z','2026-12-21T19:47:00Z',37);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Fulham-Brighton','2026-12-26T15:00:00Z','2026-12-21T19:47:00Z',37);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Tottenham-Bournemouth','2026-12-26T15:00:00Z','2026-12-21T19:47:00Z',37);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Ipswich-Brentford','2026-12-26T15:00:00Z','2026-12-21T19:47:00Z',37);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Hull-Liverpool','2026-12-26T17:30:00Z','2026-12-21T19:47:00Z',37);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Newcastle-Man City','2026-12-26T20:00:00Z','2026-12-21T19:47:00Z',37);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Coventry-Chelsea','2026-12-27T14:00:00Z','2026-12-21T19:47:00Z',37);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Man United-Nott''m Forest','2026-12-27T16:30:00Z','2026-12-21T19:47:00Z',37);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Crystal Palace-Arsenal','2026-12-27T19:00:00Z','2026-12-21T19:47:00Z',35);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Hull-Leeds','2026-12-29T19:30:00Z','2026-12-21T19:47:00Z',23);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Tottenham-Brighton','2026-12-29T19:30:00Z','2026-12-21T19:47:00Z',23);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Everton-Man City','2026-12-29T20:15:00Z','2026-12-21T19:47:00Z',23);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Fulham-Arsenal','2026-12-30T19:30:00Z','2026-12-21T19:47:00Z',8);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Coventry-Brentford','2026-12-30T19:30:00Z','2026-12-21T19:47:00Z',8);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Newcastle-Nott''m Forest','2026-12-30T19:30:00Z','2026-12-21T19:47:00Z',8);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Man United-Sunderland','2026-12-30T19:30:00Z','2026-12-21T19:47:00Z',8);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Crystal Palace-Bournemouth','2026-12-30T19:30:00Z','2026-12-21T19:47:00Z',8);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Aston Villa-Liverpool','2026-12-30T20:15:00Z','2026-12-21T19:47:00Z',7);
+INSERT INTO "prediction_checks" VALUES('E0-2026-Ipswich-Chelsea','2026-12-30T20:15:00Z','2026-12-21T19:47:00Z',7);
 CREATE TABLE predictions (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     match_key     TEXT NOT NULL REFERENCES matches(match_key),
