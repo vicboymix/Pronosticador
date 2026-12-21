@@ -755,6 +755,24 @@ function suggestCombo(m) {
   return legs.map(({ p, ...l }) => l);
 }
 
+// Cuota mínima con valor (+5%) de cada selección sencilla del partido, para comparar con la casa
+function minOddsTable(m) {
+  const rows = [];
+  for (const [market, mk] of Object.entries(CALC_MARKETS)) {
+    const opts = mk.opts ? mk.opts.map(([k]) => ({ pick: k, line: null }))
+      : Array.from({ length: mk.lines[1] - mk.lines[0] + 1 }, (_, i) => mk.lines[0] + i).flatMap((x) => [{ pick: "mas", line: x }, { pick: "menos", line: x }]);
+    for (const o of opts) {
+      const l = { key: m.key, market, ...o }, p = legProb(m, l);
+      if (p != null && p >= 0.5 && p <= 0.9) rows.push({ l, p });
+    }
+  }
+  return `<details class="grp"><summary><b>Cuotas mínimas con valor</b> · selecciones sencillas de este partido entre el 50% y el 90%</summary>
+    <p class="muted">Si la casa paga una cuota igual o mayor que la mínima, esa selección tiene valor (+5%) según el modelo. Pulsa una fila para añadirla a la combinada.</p>
+    <table class="picks"><tr><th>Selección</th><th class="n">Prob.</th><th class="n">Justa</th><th class="n">Mínima</th></tr>
+    ${rows.map(({ l, p }, i) => `<tr class="c-addrow" data-i="${i}" style="cursor:pointer"><td>${esc(legText(l, m))}</td><td class="n">${pct(p)}</td><td class="n">${num(1 / p, 2)}</td><td class="n"><b>${num(1.05 / p, 2)}</b></td></tr>`).join("")}
+    </table></details>`;
+}
+
 function calcSave() { try { localStorage.setItem("calc", JSON.stringify(S.calc)); } catch { /* sin almacenamiento */ } }
 function renderCalc() {
   const el = document.getElementById("combinada");
@@ -817,6 +835,7 @@ function renderCalc() {
         <button id="c-lines-reset" class="btn ghost">Volver a las de Bet365</button>
       </details>
     </div>
+    ${calcMatch(f.key) ? minOddsTable(calcMatch(f.key)) : ""}
     ${legs.length ? `<table class="picks"><tr><th>Selección</th><th class="n">Prob. app</th><th></th></tr>
       ${legs.map((l, i) => `<tr><td>${esc(l.m.home)} - ${esc(l.m.away)}<div class="sub">${esc(legText(l, l.m))}</div></td><td class="n">${l.p == null ? "–" : pct(l.p)}</td>
         <td class="n"><button class="btn-x" data-i="${i}" aria-label="Quitar">✕</button></td></tr>`).join("")}</table>
@@ -861,6 +880,15 @@ function renderCalc() {
     S.calc.legs = suggestCombo(m); S.calc.odds = ""; S.calc.suggested = true;
     rerender();
   });
+  if (calcMatch(f.key)) {
+    const m0 = calcMatch(f.key), rowsLegs = [];
+    for (const [market, mk] of Object.entries(CALC_MARKETS)) {
+      const opts = mk.opts ? mk.opts.map(([k]) => ({ pick: k, line: null }))
+        : Array.from({ length: mk.lines[1] - mk.lines[0] + 1 }, (_, i) => mk.lines[0] + i).flatMap((x) => [{ pick: "mas", line: x }, { pick: "menos", line: x }]);
+      for (const o of opts) { const l = { key: m0.key, market, ...o }, p = legProb(m0, l); if (p != null && p >= 0.5 && p <= 0.9) rowsLegs.push(l); }
+    }
+    el.querySelectorAll(".c-addrow").forEach((tr) => tr.addEventListener("click", () => { S.calc.legs.push(rowsLegs[+tr.dataset.i]); rerender(); }));
+  }
   el.querySelectorAll(".btn-x").forEach((b) => b.addEventListener("click", () => { S.calc.legs.splice(+b.dataset.i, 1); rerender(); }));
   document.getElementById("c-clear")?.addEventListener("click", () => { S.calc.legs = []; S.calc.odds = ""; rerender(); });
   document.getElementById("c-bank")?.addEventListener("change", (e) => { S.calc.bank = e.target.value; rerender(); });
