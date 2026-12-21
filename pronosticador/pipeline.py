@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from . import champions, config, db, drift, espn_stats, odds, value, fdcouk, fdorg, fpl, highlightly, names, referees, othercomps, understat
+from . import champions, config, db, drift, sgp, espn_stats, odds, value, fdcouk, fdorg, fpl, highlightly, names, referees, othercomps, understat
 from .evaluation import (calibration_table, fit_calibration, match_metrics, result_dict, summarize,
                          tune, walk_forward)
 from .forecast import LeagueModels, fingerprint, load_params, prepare
@@ -598,7 +598,7 @@ def backtest(do_tune: bool = False, n_seasons: int = 3) -> dict:
         config.PARAMS_PATH.write_text(json.dumps(t, indent=1))
     params = load_params()
     summary = {"seasons": seasons, "params": params, "generated_at": _iso(_utcnow()), "leagues": {}}
-    calib_out = {}
+    calib_out, sgp_out = {}, {}
     with db.connect() as con:
         for lg, h in hists.items():
             recs = walk_forward(h, seasons, params)
@@ -608,6 +608,7 @@ def backtest(do_tune: bool = False, n_seasons: int = 3) -> dict:
                 rows.append(match_metrics(pay, res))
                 records.append((pay, res))
             calib_out[lg] = fit_calibration(records)
+            sgp_out[lg] = sgp.fit_corr(records)
             val = None
             if config.VALUE_ENABLED:
                 # Valor: apuestas que el modelo habría marcado con la mejor cuota disponible antes del partido
@@ -652,6 +653,7 @@ def backtest(do_tune: bool = False, n_seasons: int = 3) -> dict:
             summary["leagues"][lg] = {"overall": summarize(rows), "by_season": by_season, "calibration": cal,
                                       "calibration_params": calib_out[lg], "value": val}
     config.CALIBRATION_PATH.write_text(json.dumps(calib_out, indent=1))
+    (config.DATA_DIR / "sgp.json").write_text(json.dumps({"generated_at": _iso(_utcnow()), "leagues": sgp_out}))
     (config.DATA_DIR / "backtest_summary.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False))
     _append_backtest_history(summary)
     return {lg: v["overall"].get("n") for lg, v in summary["leagues"].items()}
@@ -813,7 +815,9 @@ def build_site(status: dict | None = None) -> None:
     if p.exists():
         bt = json.loads(p.read_text())
     leagues = {k: {"name": v["name"], "flag": v["flag"]} for k, v in {**config.LEAGUES, **config.CUPS}.items()}
-    _dump("upcoming.json", {"generated_at": _iso(now), "leagues": leagues, "matches": upcoming,
+    sgp_path = config.DATA_DIR / "sgp.json"
+    sgp_corr = json.loads(sgp_path.read_text()) if sgp_path.exists() else None
+    _dump("upcoming.json", {"generated_at": _iso(now), "leagues": leagues, "matches": upcoming, "sgp": sgp_corr,
                             **({"value": value_day, "value_rules": {"min_edge": value.MIN_EDGE, "min_prob": value.MIN_PROB,
                                                                     "max_price": value.MAX_PRICE}} if config.VALUE_ENABLED else {})})
     _dump("history.json", {"generated_at": _iso(now), "leagues": leagues, "matches": history_out})

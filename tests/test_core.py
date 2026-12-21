@@ -291,3 +291,24 @@ def test_drift_flags_only_with_enough_data():
     st = {g["label"]: g["status"] for g in many["leagues"]["SP1"]["markets"]}
     assert st["Más/menos 9,5 córners"] == "acierta_menos" and st["1X2"] == "acierta_mas"
     assert {f["label"] for f in drift.flagged(many)} >= {"Más/menos 9,5 córners", "1X2"}
+
+
+def test_sgp_corr_detects_linked_markets():
+    from pronosticador import sgp
+    rng = np.random.default_rng(1)
+    recs = []
+    for _ in range(400):
+        shock = rng.normal()
+        sot = max(0, int(round(9 + 3 * shock + rng.normal())))
+        hg = int(rng.poisson(1.4)); ag = int(rng.poisson(1.1))
+        hst = max(sot // 2, hg); ast = max(sot - sot // 2, ag)
+        corners = int(rng.poisson(10))
+        pay = {"goals": {"xg_home": 1.4, "xg_away": 1.1, "btts": 0.5}, "sot": {"mean": 9.0}, "saves": {"mean": 6.5},
+               "corners": {"mean": 10.0}}
+        recs.append((pay, {"hg": hg, "ag": ag, "hst": hst, "ast": ast, "hc": corners, "ac": 0}))
+    out = sgp.fit_corr(recs)
+    c = np.array(out["corr"]); i = sgp.VARS.index
+    assert c[i("sot"), i("saves")] > 0.5            # más tiros a puerta, más paradas
+    assert abs(c[i("corners"), i("sot")]) < 0.2     # independientes en los datos simulados
+    assert np.all(np.linalg.eigvalsh(c) > 0)
+    assert sgp.fit_corr(recs[:50]) is None
