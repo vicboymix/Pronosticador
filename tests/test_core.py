@@ -275,3 +275,19 @@ def test_outcomes_prefer_fdcouk(tmp_path):
         pipeline._update_outcomes(con, "SP1", csv, now, {key: {"hc": 4, "ac": 2}})
         o = con.execute("SELECT * FROM outcomes WHERE match_key=?", (key,)).fetchone()
         assert (o["source"], o["hc"]) == ("football-data.co.uk", 5)
+
+
+def test_drift_flags_only_with_enough_data():
+    from pronosticador import drift
+    pay = {"goals": {"p_home": 0.6, "p_draw": 0.25, "p_away": 0.15, "over_2.5": 0.7, "btts": 0.4},
+           "corners": {"over_9.5": 0.8}}
+    won = {"hg": 2, "ag": 0, "hc": 3, "ac": 2}
+    ps = drift.picks(pay, won)
+    assert ("1X2", 0.6, 1) in ps and ("Ambos marcan", 0.6, 1) in ps
+    assert ("Más/menos 2,5 goles", 0.7, 0) in ps and ("Más/menos 9,5 córners", 0.8, 0) in ps
+    few = drift.summarize([("SP1", ps)] * 10)
+    assert all(g["status"] == "pocos_datos" for g in few["leagues"]["SP1"]["markets"])
+    many = drift.summarize([("SP1", ps)] * 60)
+    st = {g["label"]: g["status"] for g in many["leagues"]["SP1"]["markets"]}
+    assert st["Más/menos 9,5 córners"] == "acierta_menos" and st["1X2"] == "acierta_mas"
+    assert {f["label"] for f in drift.flagged(many)} >= {"Más/menos 9,5 córners", "1X2"}
