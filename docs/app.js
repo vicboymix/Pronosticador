@@ -1,5 +1,5 @@
 "use strict";
-const APP_VERSION = "20261221k";   // igual que ?v= en index.html y que version.json
+const APP_VERSION = "20261221l";   // igual que ?v= en index.html y que version.json
 const S = { data: {}, league: "", rep: { sel: "last", market: "" },
   calc: (() => { try { return JSON.parse(localStorage.getItem("calc")) || null; } catch { return null; } })() || { legs: [], odds: "", form: { key: "", market: "1x2", pick: "1" } } };
 const pct = (p) => (p == null ? "–" : Math.round(p * 100) + "%");
@@ -22,6 +22,14 @@ async function load(name) {
 function leagueName(code) {
   const l = (S.data.upcoming?.leagues || {})[code];
   return l ? `${l.flag} ${l.name}` : code;
+}
+
+// Resultado esperado: el marcador más probable dentro del 1X2 más probable (el más probable a secas casi siempre es 1-1)
+function expectedScore(g, ts) {
+  ts = ts || g.top_scores || [];
+  if (!ts.length) return null;
+  const ps = [g.p_home, g.p_draw, g.p_away], best = ps.indexOf(Math.max(...ps));
+  return ts.find((s) => { const [a, b] = s.score.split("-").map(Number); return (a > b ? 0 : a === b ? 1 : 2) === best; }) || ts[0];
 }
 
 function kpi(label, value) {
@@ -118,7 +126,8 @@ function card(m) {
     </div>
     <div class="row muted"><span>1 local</span><span>X</span><span>2 visitante</span></div>
     <div class="grid">
-      ${kpi("Marcador más probable", g.top_scores?.[0]?.score ?? "–")}
+      ${(() => { const e = expectedScore(g), t = g.top_scores?.[0];
+        return kpi("Resultado esperado", e ? `${e.score} <span class="muted">${pct(e.p)}</span>` + (t && t.score !== e.score ? `<div class="sub">más probable a secas: ${t.score} (${pct(t.p)})</div>` : "") : "–"); })()}
       ${kpi("Goles esperados", num(g.xg_home + g.xg_away) + ` <span class="muted">(${num(g.xg_home)}-${num(g.xg_away)})</span>`)}
       ${kpi("Más de 2,5 goles", pct(g["over_2.5"]))}
       ${fh ? kpi("Goles 1ª parte", num(fh.mean)) : ""}
@@ -199,6 +208,7 @@ function renderResults() {
         <span class="muted">${fmtDT(m.kickoff)}</span></div>
       <table>
         <tr><td>1X2 (pronóstico ${me.pick}: ${pct(Math.max(g.p_home, g.p_draw, g.p_away))})</td><td class="n">${me.outcome} ${mark(me.hit_1x2)}</td></tr>
+        ${p.expected_score ? `<tr><td>Resultado esperado ${p.expected_score.score}</td><td class="n">${mark(me.hit_score_pick ?? p.expected_score.score === `${r.hg}-${r.ag}`)}</td></tr>` : ""}
         <tr><td>Marcador más probable ${p.top_score}</td><td class="n">${mark(me.hit_score)}</td></tr>
         <tr><td>Más de 2,5 (${pct(g["over_2.5"])})</td><td class="n">${r.hg + r.ag} goles ${mark(me.hit_o25)}</td></tr>
         <tr><td>Ambos marcan (${pct(g.btts)})</td><td class="n">${mark(me.hit_btts)}</td></tr>
@@ -245,7 +255,8 @@ function metricsTable(o) {
     ${row("Brier más/menos 2,5", f(o.brier_o25), f(o.mkt_brier_o25), "low")}
     ${row("Acierto más/menos 2,5", pct(o.hit_o25), null)}
     ${row("Acierto ambos marcan", pct(o.hit_btts), null)}
-    ${row("Acierto marcador exacto", pct(o.hit_score), null)}
+    ${row("Acierto marcador más probable", pct(o.hit_score), null)}
+    ${row("Acierto resultado esperado", pct(o.hit_score_pick), null)}
     ${row("Error medio córners", f(o.corners_mae, 2), null)}
     ${row("Acierto más/menos 9,5 córners", pct(o.hit_c95), null)}
     ${row("Error medio tarjetas", f(o.cards_mae, 2), null)}
@@ -500,6 +511,7 @@ function renderReport() {
   const done = picks.filter((x) => x.hit != null), hits = done.filter((x) => x.hit).length;
   const provN = done.filter((x) => x.prov).length;
   const sc = ms.filter((m) => m.metrics?.hit_score != null), scHits = sc.filter((m) => m.metrics.hit_score).length;
+  const ex = ms.filter((m) => m.prediction?.top_scores), exHits = ex.filter((m) => expectedScore(m.prediction.goals, m.prediction.top_scores).score === `${m.result.hg}-${m.result.ag}`).length;
   const inTop = ms.filter((m) => m.prediction?.top_scores), inTopHits = inTop.filter((m) => m.prediction.top_scores.some((s) => s.score === `${m.result.hg}-${m.result.ag}`)).length;
   html += `<div class="grid">
     ${kpi("Partidos", ms.length + (pending ? `<div class="sub">faltan ${pending} por jugar</div>` : ""))}
@@ -519,14 +531,18 @@ function renderReport() {
 
   if (!S.rep.market && sc.length) {
     html += `<h3>Marcador exacto</h3><table>
+      ${ex.length ? `<tr><td>Resultado esperado acertado (marcador más probable dentro del 1X2 favorito)</td><td class="n"><b>${exHits} de ${ex.length}</b> (${hitPct(exHits, ex.length)})</td></tr>` : ""}
       <tr><td>Marcador más probable acertado</td><td class="n"><b>${scHits} de ${sc.length}</b> (${hitPct(scHits, sc.length)})</td></tr>
       ${inTop.length ? `<tr><td>Resultado real entre los 6 marcadores más probables</td><td class="n"><b>${inTopHits} de ${inTop.length}</b> (${hitPct(inTopHits, inTop.length)})</td></tr>` : ""}
     </table>
     <details class="grp"><summary>Ver marcador pronosticado y real de cada partido</summary><div class="scroll"><table class="picks">
-      <tr><th>Partido</th><th class="n">Pronosticado</th><th class="n">Real</th><th></th></tr>
-      ${ms.map((m) => `<tr class="${m.metrics?.hit_score ? "" : "miss"}"><td>${esc(m.home)} - ${esc(m.away)}</td><td class="n">${esc(m.prediction?.top_score)}${m.prediction?.top_scores ? ` <span class="muted">(${pct(m.prediction.top_scores[0].p)})</span>` : ""}</td><td class="n">${m.result.hg}-${m.result.ag}</td><td class="n">${mark(!!m.metrics?.hit_score)}</td></tr>`).join("")}
+      <tr><th>Partido</th><th class="n">Esperado</th><th class="n">Más probable</th><th class="n">Real</th></tr>
+      ${ms.map((m) => { const real = `${m.result.hg}-${m.result.ag}`, e = m.prediction?.top_scores ? expectedScore(m.prediction.goals, m.prediction.top_scores) : null;
+        return `<tr><td>${esc(m.home)} - ${esc(m.away)}</td><td class="n">${e ? `${e.score} ${mark(e.score === real)}` : "–"}</td>
+        <td class="n">${esc(m.prediction?.top_score)} ${mark(!!m.metrics?.hit_score)}</td><td class="n">${real}</td></tr>`; }).join("")}
     </table></div></details>
-    <p class="muted">El marcador exacto se lleva aparte porque su probabilidad casi nunca pasa del 15%: acertar 1 de cada 7 u 8 es lo normal.</p>`;
+    <p class="muted">El marcador exacto se lleva aparte porque su probabilidad casi nunca pasa del 15%: acertar 1 de cada 8 o 9 es lo normal.
+      El "más probable a secas" casi siempre es 1-1; el "resultado esperado" es coherente con el 1X2 y acierta un poco menos a cambio de no repetir siempre el mismo marcador.</p>`;
   }
   el.innerHTML = html;
   document.getElementById("rep-sel").addEventListener("change", (e) => { S.rep.sel = e.target.value; renderReport(); });

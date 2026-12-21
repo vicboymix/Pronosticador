@@ -323,3 +323,14 @@ def test_web_version_consistent():
     vs = set(re.findall(r"\?v=([0-9a-z]+)", html))
     app = re.search(r'APP_VERSION = "([0-9a-z]+)"', (docs / "app.js").read_text()).group(1)
     assert vs == {app} == {json.loads((docs / "version.json").read_text())["version"]}
+
+
+def test_expected_score_follows_1x2_favourite():
+    from pronosticador.evaluation import expected_score
+    g = {"p_home": 0.52, "p_draw": 0.24, "p_away": 0.24,
+         "top_scores": [{"score": "1-1", "p": 0.12}, {"score": "2-1", "p": 0.10}, {"score": "1-0", "p": 0.08}]}
+    assert expected_score(g)["score"] == "2-1"
+    g["p_draw"], g["p_home"] = 0.52, 0.24
+    assert expected_score(g)["score"] == "1-1"
+    m = match_metrics({"goals": {**g, "over_2.5": 0.5, "btts": 0.5}}, {"hg": 1, "ag": 1})
+    assert m["hit_score"] == 1 and m["hit_score_pick"] == 1

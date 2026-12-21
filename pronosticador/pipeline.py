@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from . import champions, config, db, drift, sgp, espn_stats, odds, value, fdcouk, fdorg, fpl, highlightly, names, referees, othercomps, understat
-from .evaluation import (calibration_table, fit_calibration, match_metrics, result_dict, summarize,
+from .evaluation import (calibration_table, expected_score, fit_calibration, match_metrics, result_dict, summarize,
                          tune, walk_forward)
 from .forecast import LeagueModels, fingerprint, load_params, prepare
 
@@ -801,6 +801,7 @@ def build_site(status: dict | None = None) -> None:
                     "provisional": (r["out_source"] or "") != "football-data.co.uk",
                     "prediction": _round_tree(_slim(pay) | {"top_score": pay["goals"]["top_scores"][0]["score"],
                                                              "top_scores": pay["goals"]["top_scores"],
+                                                             "expected_score": expected_score(pay["goals"]),
                                                              "confidence": pay.get("confidence", {}).get("level")}),
                     "metrics": _round_tree(met), **_first_version(con, r["match_key"], r["prediction_id"])})
         live = {lg: summarize(v) for lg, v in per_league.items()}
