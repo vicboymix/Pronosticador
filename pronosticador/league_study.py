@@ -1,0 +1,138 @@
+"""Estudio previo a añadir una liga (solo lectura: no cambia nada ni publica pronósticos).
+
+1. Backtest semana a semana sin mirar el futuro con los parámetros actuales, junto a LaLiga y Premier.
+2. Referencia simple: las frecuencias de la liga hasta esa semana, sin mirar los equipos.
+3. Recalibración fuera de muestra.
+4. Fuentes de la temporada actual: calendario, árbitros, nombres de equipos, ESPN y Highlightly (pocas peticiones).
+
+Uso: python -m pronosticador liga   (LIGA=D1 por defecto)
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import logging
+import math
+import os
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
+
+import numpy as np
+import pandas as pd
+
+from . import config, espn_stats, fdcouk, fdorg, highlightly, names
+from .evaluation import fit_calibration, match_metrics, outcome_1x2, result_dict, summarize, walk_forward
+from .forecast import load_params, prepare
+
+log = logging.getLogger(__name__)
+CANDIDATES = {
+    "D1": {"fdorg": "BL1", "espn": "ger.1", "hl": "Bundesliga", "country": "DE"},
+}
+HL_CALLS = 8     # máximo de peticiones a Highlightly del estudio
+
+
+def _baseline(hist: pd.DataFrame, seasons: list[int]) -> dict:
+    """Pronosticar siempre las frecuencias de la liga en los 3 años anteriores a cada semana."""
+    d = hist.copy()
+    d["date"] = pd.to_datetime(d["date"])
+    d["o"] = [outcome_1x2(a, b) for a, b in zip(d["hg"], d["ag"])]
+    d["tot"], d["cor"], d["car"] = d["hg"] + d["ag"], d["hc"] + d["ac"], d["hk"] + d["ak"]
+    test = d[d["season"].isin(seasons)]
+    rows = []
+    for cur, g in test.groupby(pd.Grouper(key="date", freq="7D")):
+        past = d[(d["date"] < cur) & (d["date"] >= cur - pd.Timedelta(days=1100))]
+        if not len(g) or len(past) < 100:
+            continue
+        p = np.bincount(past["o"], minlength=3) / len(past)
+        for r in g.itertuples(index=False):
+            m = {"hit_1x2": int(np.argmax(p) == r.o), "logloss_1x2": -math.log(p[r.o]),
+                 "brier_o25": ((past["tot"] > 2.5).mean() - (r.tot > 2.5)) ** 2}
+            if not pd.isna(r.cor):
+                pc = past["cor"].dropna()
+                m["corners_err"] = pc.mean() - r.cor
+                m["brier_c95"] = ((pc > 9.5).mean() - (r.cor > 9.5)) ** 2
+            if not pd.isna(r.car):
+                pk = past["car"].dropna()
+                m["cards_err"] = pk.mean() - r.car
+                m["brier_k45"] = ((pk > 4.5).mean() - (r.car > 4.5)) ** 2
+            rows.append(m)
+    return summarize(rows)
+
+
+def _one(lg: str) -> dict:
+    h = fdcouk.load_history(lg)
+    h = prepare(h)
+    h["ref_key"] = [names.referee_key(r, lg) for r in h["referee"]]
+    cur = config.season_start_year(dt.date.today())
+    seasons = list(range(cur - 3, cur + 1))
+    recs = walk_forward(h, seasons, load_params())
+    rows, records = [], []
+    for r, pay in recs:
+        res = result_dict(r)
+        rows.append(match_metrics(pay, res))
+        records.append((pay, res))
+    cols = ["hc", "hy", "hr", "hs", "hst", "hthg", "referee", "c_h"]
+    cover = {int(s): {"partidos": len(g), **{c: round(float(g[c].notna().mean()), 2) for c in cols}}
+             for s, g in h.groupby("season")}
+    return {"league": lg, "coverage": cover, "overall": summarize(rows),
+            "by_season": {s: summarize([m for (r, _), m in zip(recs, rows) if int(r.season) == s]) for s in seasons},
+            "baseline": _baseline(h, seasons), "calibration": fit_calibration(records),
+            "teams": sorted(set(h.loc[h["season"] == cur, "home"]))}
+
+
+def sources(lg: str, known: set[str]) -> dict:
+    meta = CANDIDATES[lg]
+    now = dt.datetime.now(dt.timezone.utc)
+    out: dict = {}
+    names.UNMAPPED.clear()
+    cur = config.season_start_year(now.date())
+    ms = fdorg.competition_matches(meta["fdorg"])
+    out["fdorg"] = {"partidos": len(ms), "estados": Counter(m["status"] for m in ms),
+                    "terminados_con_arbitro": sum(bool(m["referee"]) for m in ms if m["status"] == "FINISHED"),
+                    "por_jugar_con_arbitro": sum(bool(m["referee"]) for m in ms if m["status"] in ("TIMED", "SCHEDULED")),
+                    "proximos": sorted(m["utc"] for m in ms if m["utc"] and m["utc"] > now.isoformat())[:3]}
+    out["nombres_fdorg"] = {m["home_name"]: names.canonical_team(m["home_name"], m["home_short"], known) for m in ms}
+    out["fdorg_arbitros"] = Counter(m["referee"] for m in ms if m["referee"]).most_common(40)
+    for s in (cur - 1, cur - 2):
+        old = fdorg.competition_matches(meta["fdorg"], s)
+        out[f"fdorg_{s}"] = {"partidos": len(old), "con_arbitro": sum(bool(m["referee"]) for m in old)}
+    done = sorted((m for m in ms if m["status"] == "FINISHED"), key=lambda m: m["utc"], reverse=True)
+    if done:
+        board = espn_stats._scoreboard(meta["espn"], done[0]["utc"][:10])
+        out["espn"] = [[*e["home"], names.match_known(*e["home"], known), *e["away"],
+                        names.match_known(*e["away"], known)] for e in board]
+    # Highlightly: a las consultas propias se les pone un tope bajo
+    if highlightly.key() and done:
+        b = highlightly.Budget()
+        b.used_run = highlightly.PER_RUN_CAP - HL_CALLS
+        date = done[0]["utc"][:10]
+        res = {}
+        for label, extra in (("con_pais", {"countryCode": meta["country"]}), ("sin_pais", {})):
+            data = highlightly._get("/matches", b, leagueName=meta["hl"], date=date, season=cur, **extra)
+            items = (data or {}).get("data", [])
+            res[label] = [[m["id"], m["homeTeam"]["name"], m["awayTeam"]["name"],
+                           (m.get("country") or {}).get("code"), names.match_known(m["homeTeam"]["name"], None, known)]
+                          for m in items]
+        det = []
+        cands = [i for i in (res["con_pais"] or res["sin_pais"]) if i[4]]
+        for it in cands[:3]:
+            d = highlightly._get(f"/matches/{it[0]}", b)
+            m = (d[0] if isinstance(d, list) and d else d) or {}
+            keys = [s.get("displayName") for bl in m.get("statistics") or [] for s in bl.get("statistics") or []]
+            det.append({"partido": it[1:3], "arbitro": (m.get("referee") or {}).get("name"),
+                        "hay_xg": "Expected Goals" in keys, "n_estadisticas": len(set(keys))})
+        res["detalle"] = det
+        out["highlightly"] = res
+    out["sin_equivalencia"] = sorted(names.UNMAPPED)
+    return out
+
+
+def run() -> None:
+    lg = os.environ.get("LIGA") or "D1"
+    if lg not in CANDIDATES:
+        raise SystemExit(f"Liga no preparada para el estudio: {lg}")
+    with ProcessPoolExecutor(min(3, os.cpu_count() or 1)) as ex:
+        res = list(ex.map(_one, [lg, "SP1", "E0"]))
+    for r in res:
+        print("RESULTADO", r["league"], json.dumps(r, ensure_ascii=False, default=str))
+    print("FUENTES", lg, json.dumps(sources(lg, set(res[0]["teams"])), ensure_ascii=False, default=str))
