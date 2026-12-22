@@ -854,7 +854,7 @@ def build_site(status: dict | None = None) -> None:
 
 
 # Cuánto antes del inicio debería estar ya el árbitro: la RFEF publica las designaciones el jueves o el
-# viernes y el DFB unos días antes; premierleague.com solo lo da ~1 h antes, así que en la Premier solo se avisa
+# viernes y el DFB antes de la jornada; premierleague.com solo lo da ~1 h antes, así que en la Premier solo se avisa
 # en la última pasada.
 REF_ALERT_MIN = {"SP1": 24 * 60, "E0": 30, "D1": 24 * 60}
 STALE_HISTORY_DAYS = 10

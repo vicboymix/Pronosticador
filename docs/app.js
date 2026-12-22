@@ -75,7 +75,7 @@ function recentTable(m) {
 }
 
 // Cuándo publica cada fuente el árbitro designado
-const REF_WHEN = { SP1: "la RFEF lo publica el jueves o el viernes", E0: "la Premier lo publica ~1 h antes", D1: "la federación alemana lo publica unos días antes" };
+const REF_WHEN = { SP1: "la RFEF lo publica el jueves o el viernes", E0: "la Premier lo publica ~1 h antes", D1: "la federación alemana lo publica antes de la jornada" };
 
 function renderAlerts(status) {
   const el = document.getElementById("alerts");
