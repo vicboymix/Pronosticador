@@ -59,6 +59,10 @@ def _baseline(hist: pd.DataFrame, seasons: list[int]) -> dict:
     return summarize(rows)
 
 
+def _metrics(h: pd.DataFrame, seasons: list[int]) -> list[tuple[int, dict]]:
+    return [(int(r.season), match_metrics(pay, result_dict(r))) for r, pay in walk_forward(h, seasons, load_params())]
+
+
 def _one(lg: str) -> dict:
     h = fdcouk.load_history(lg)
     h = prepare(h)
@@ -162,11 +166,11 @@ def run() -> None:
         h = pipeline.history(lg)
         cur = config.season_start_year(dt.date.today())
         with ProcessPoolExecutor(2) as ex:
-            jobs = {k: ex.submit(walk_forward, x, [cur - 1, cur], load_params())
+            jobs = {k: ex.submit(_metrics, x, [cur - 1, cur])
                     for k, x in (("con", h), ("sin", h.assign(ref_key=None)))}
         for s in (cur - 1, cur):
             for k, j in jobs.items():
-                m = summarize([match_metrics(pay, result_dict(r)) for r, pay in j.result() if int(r.season) == s])
+                m = summarize([x for season, x in j.result() if season == s])
                 print("TARJETAS", s, k, {x: round(m[x], 4) for x in ("n", "cards_mae", "brier_k45", "hit_k45")},
                       "cobertura", round(float(h.loc[h["season"] == s, "ref_key"].notna().mean()), 3))
         rk = h.dropna(subset=["ref_key"])
