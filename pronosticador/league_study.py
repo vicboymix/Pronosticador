@@ -142,6 +142,22 @@ def run() -> None:
         print(re.sub(r"\s+", " ", body[i:i + 9000]))
         print("TITULOS", re.findall(r"(?is)<h\d[^>]*>.*?</h\d>", body)[:20])
         return
+    if os.environ.get("MEJORAS_PARTS") == "tarjetas":
+        # ¿mejora las tarjetas conocer el árbitro? Con el histórico completo de la app, con y sin él
+        from . import pipeline
+        h = pipeline.history(lg)
+        cur = config.season_start_year(dt.date.today())
+        with ProcessPoolExecutor(2) as ex:
+            jobs = {k: ex.submit(walk_forward, x, [cur - 1, cur], load_params())
+                    for k, x in (("con", h), ("sin", h.assign(ref_key=None)))}
+        for s in (cur - 1, cur):
+            for k, j in jobs.items():
+                m = summarize([match_metrics(pay, result_dict(r)) for r, pay in j.result() if int(r.season) == s])
+                print("TARJETAS", s, k, {x: round(m[x], 4) for x in ("n", "cards_mae", "brier_k45", "hit_k45")},
+                      "cobertura", round(float(h.loc[h["season"] == s, "ref_key"].notna().mean()), 3))
+        rk = h.dropna(subset=["ref_key"])
+        print("ARBITROS", rk["ref_key"].value_counts().to_dict(), rk.groupby("season").size().to_dict())
+        return
     with ProcessPoolExecutor(min(3, os.cpu_count() or 1)) as ex:
         res = list(ex.map(_one, [lg, "SP1", "E0"]))
     for r in res:

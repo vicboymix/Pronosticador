@@ -1,5 +1,5 @@
 "use strict";
-const APP_VERSION = "20261222a";   // igual que ?v= en index.html y que version.json
+const APP_VERSION = "20261222b";   // igual que ?v= en index.html y que version.json
 const S = { data: {}, league: "", rep: { sel: "last", market: "" } };
 const pct = (p) => (p == null ? "–" : Math.round(p * 100) + "%");
 const num = (x, d = 1) => (x == null ? "–" : Number(x).toFixed(d));
@@ -75,7 +75,7 @@ function recentTable(m) {
 }
 
 // Cuándo publica cada fuente el árbitro designado
-const REF_WHEN = { SP1: "la RFEF lo publica el jueves o el viernes", E0: "la Premier lo publica ~1 h antes" };
+const REF_WHEN = { SP1: "la RFEF lo publica el jueves o el viernes", E0: "la Premier lo publica ~1 h antes", D1: "la federación alemana lo publica unos días antes" };
 
 function renderAlerts(status) {
   const el = document.getElementById("alerts");
@@ -151,7 +151,7 @@ function card(m) {
       ${st ? `<h3>Remates a puerta${perTeam(st)}</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(st, ["6.5", "7.5", "8.5", "9.5", "10.5"])}</table>` : ""}
       ${sv ? `<h3>Paradas provocadas al portero rival${perTeam(sv)}</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(sv, ["3.5", "4.5", "5.5", "6.5", "7.5"])}</table>` : ""}
       ${c ? `<h3>Córners (local ${num(c.mean_home)} · visitante ${num(c.mean_away)})</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(c, ["7.5", "8.5", "9.5", "10.5", "11.5"])}</table>` : ""}
-      ${c && m.league === "E0" ? `<p class="muted">En la Premier, los córners del modelo apenas mejoran la media de la liga en el backtest: tómalos con cautela.</p>` : ""}
+      ${c && (m.league === "E0" || m.league === "D1") ? `<p class="muted">En ${m.league === "E0" ? "la Premier" : "la Bundesliga"}, los córners del modelo apenas mejoran la media de la liga en el backtest: tómalos con cautela.</p>` : ""}
       ${k ? `<h3>Tarjetas (local ${num(k.mean_home)} · visitante ${num(k.mean_away)})</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(k, ["2.5", "3.5", "4.5", "5.5", "6.5"])}</table>` : ""}
       ${k && k.referee_factor ? `<p class="muted">Efecto del árbitro: ×${num(k.referee_factor, 2)} sobre la media (${k.referee_matches} partidos en el histórico).</p>` : ""}
       ${k && k.referee_avg != null ? `<p class="muted">Media del árbitro: ${num(k.referee_avg)} tarjetas por partido en ${k.referee_matches} partidos (media de la liga ${num(k.league_avg)}).</p>` : ""}

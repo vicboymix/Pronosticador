@@ -1,6 +1,7 @@
 """Cliente mínimo de football-data.org (plan gratuito: 10 peticiones/minuto)."""
 from __future__ import annotations
 
+import json
 import logging
 import time
 
@@ -67,6 +68,24 @@ def competition_matches(code: str, season: int | None = None) -> list[dict]:
             "ht_a": ((m.get("score") or {}).get("halfTime") or {}).get("away"),
             "referee": refs[0] if refs else None,
         })
+    return out
+
+
+def past_referees(league: str, code: str, seasons: list[int]) -> list[dict]:
+    """Árbitros de temporadas ya terminadas, para ligas cuyo CSV no los trae. Se piden una vez y quedan en data/raw."""
+    out = []
+    for s in seasons:
+        p = config.RAW_DIR / "fdorg_referees" / f"{league}_{s}.json"
+        if p.exists():
+            out += json.loads(p.read_text())
+            continue
+        ms = [m for m in competition_matches(code, s) if m["status"] in ("FINISHED", "AWARDED")]
+        rows = [{"season": s, "home": m["home_name"], "home_short": m["home_short"], "away": m["away_name"],
+                 "away_short": m["away_short"], "referee": m["referee"]} for m in ms if m["referee"]]
+        if rows:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps(rows, ensure_ascii=False))
+        out += rows
     return out
 
 

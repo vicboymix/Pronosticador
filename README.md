@@ -1,6 +1,6 @@
 # Pronosticador
 
-Pronósticos de fútbol para **LaLiga** y **Premier League**: 1X2, marcadores, más/menos goles, ambos marcan,
+Pronósticos de fútbol para **LaLiga**, **Premier League** y **Bundesliga**: 1X2, marcadores, más/menos goles, ambos marcan,
 córners, tarjetas (con árbitro) y probabilidad de expulsión. Todo gratis: GitHub Actions calcula y GitHub Pages
 publica la web (carpeta `docs/`).
 
@@ -20,13 +20,13 @@ publica la web (carpeta `docs/`).
 
 - `Pronósticos` (cada 3 h): actualiza datos, evalúa partidos jugados, reajusta modelos y guarda pronósticos nuevos.
 - `Pasadas previas`: un job espera y lanza `Pronósticos` 40 y 15 min antes de cada partido, para que el último pronóstico guardado tenga árbitro y datos al día. Al acabar su ventana (~5,7 h) se relanza solo, así que no depende de que GitHub cumpla la programación (que a menudo se salta); la programación cada 3 h queda de respaldo.
-- Avisos en la web: si falta un árbitro que ya debería estar (LaLiga a menos de 24 h; Premier a menos de 30 min, porque lo publica ~1 h antes), si falla una fuente o si los datos llevan muchas horas sin actualizarse.
+- Avisos en la web: si falta un árbitro que ya debería estar (LaLiga y Bundesliga a menos de 24 h; Premier a menos de 30 min, porque lo publica ~1 h antes), si falla una fuente o si los datos llevan muchas horas sin actualizarse.
 - `Backtest y recalibración` (lunes): backtest de las últimas temporadas y recalibración. Lanzándolo a mano con
   `tune` reajusta también los hiperparámetros.
 
 ## Ajustes manuales (solo respaldo)
 
-- `overrides/referees.csv`: `home,away,referee` con los nombres de football-data.co.uk si un árbitro no llega solo (LaLiga se lee del PDF de designaciones de la RFEF y la Premier de premierleague.com).
+- `overrides/referees.csv`: `home,away,referee` con los nombres de football-data.co.uk si un árbitro no llega solo (LaLiga se lee del PDF de designaciones de la RFEF, la Premier de premierleague.com y la Bundesliga de la página de designaciones del DFB).
 - `overrides/team_names.csv`: equivalencias de nombres si aparece un equipo nuevo sin mapear.
 
 ## Uso local

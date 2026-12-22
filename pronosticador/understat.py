@@ -20,7 +20,7 @@ import requests
 from . import config, names
 
 log = logging.getLogger(__name__)
-SLUGS = {"SP1": "La_liga", "E0": "EPL"}
+SLUGS = {"SP1": "La_liga", "E0": "EPL", "D1": "Bundesliga"}
 BASE = "https://understat.com"
 UA = {"User-Agent": "Mozilla/5.0 (pronosticador personal)"}
 
