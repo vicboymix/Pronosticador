@@ -1,5 +1,13 @@
 [
  {
+  "date": "2026-12-22",
+  "version": "1.4.1",
+  "type": "cambio",
+  "what": "Se añade la Bundesliga con los mismos mercados que LaLiga: 1X2, goles, córners, tarjetas, remates y 1ª parte. El árbitro designado se lee de la federación alemana (DFB) y el historial de árbitros, de football-data.org. Sin bajas.",
+  "why": "Ampliar el pronosticador a más ligas. LaLiga y Premier se calculan igual que antes.",
+  "effect": "Backtest de 1.044 partidos (2023-24 a 2026-27) sin mirar el futuro: acierto 1X2 del 53,1 % (mercado 55,3 %; siempre el resultado más frecuente, 43,0 %) y log-loss 0,990 (mercado 0,962). Más/menos 2,5 goles, 62,3 %. En tarjetas, conocer al árbitro mejora el Brier de 0,2342 a 0,2292 en 2025-26. En córners no mejora la media de la liga; se avisa en la web."
+ },
+ {
   "date": "2026-12-20",
   "version": "1.4.1",
   "type": "cambio",
