@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS outcomes (
     hs INTEGER, as_ INTEGER,         -- remates
     hst INTEGER, ast INTEGER,        -- remates a puerta
     hthg INTEGER, htag INTEGER,      -- goles al descanso
-    hxg REAL, axg REAL,              -- xG de Understat
+    hxg REAL, axg REAL,              -- sin uso: el xG no se publica
     c_h REAL, c_d REAL, c_a REAL,    -- cuotas de cierre
     c_o25 REAL, c_u25 REAL,
     source TEXT,
@@ -202,6 +202,11 @@ def dump(path=None, dump_path=None) -> None:
     if not path.exists():
         return
     con = sqlite3.connect(path)
-    lines = list(con.iterdump())
+    mem = sqlite3.connect(":memory:")
+    con.backup(mem)
     con.close()
+    # El xG por partido no se publica (condiciones de Highlightly); el modelo lo saca de la caché local
+    mem.execute("UPDATE outcomes SET hxg=NULL, axg=NULL WHERE hxg IS NOT NULL OR axg IS NOT NULL")
+    lines = list(mem.iterdump())
+    mem.close()
     dump_path.write_text("\n".join(lines) + "\n", encoding="utf-8")

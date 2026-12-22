@@ -83,13 +83,6 @@ details.grp summary { color: var(--text); }
 table.picks .sub { font-size: 11px; color: var(--muted); }
 tr.miss td { background: color-mix(in srgb, var(--bad) 7%, transparent); }
 table.stats td, table.stats th { padding: 5px 3px; }
-.calcform { display: grid; gap: 6px; }
 .btn { border: 1px solid var(--accent); background: var(--accent); color: var(--bg); border-radius: 8px; padding: 9px 12px; font-size: 14px; }
 .btn.ghost { background: transparent; color: var(--text); border-color: var(--line); }
-.btn-x { border: 0; background: transparent; color: var(--muted); font-size: 16px; padding: 2px 6px; }
 input { width: 100%; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 14px; }
-.stake { border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
-.stake .l { font-size: 12px; color: var(--muted); } .stake .v { font-size: 20px; font-weight: 700; } .stake .sub { font-size: 12px; color: var(--muted); }
-.ok-box { border: 2px solid var(--ok); background: color-mix(in srgb, var(--ok) 10%, var(--card)); }
-.bad-box { border: 2px solid var(--bad); background: color-mix(in srgb, var(--bad) 8%, var(--card)); }
-.fld { font-size: 12px; color: var(--muted); display: grid; gap: 3px; }

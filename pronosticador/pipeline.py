@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from . import champions, config, db, drift, sgp, espn_stats, odds, value, fdcouk, fdorg, fpl, highlightly, names, referees, othercomps, understat
+from . import champions, config, db, drift, espn_stats, odds, value, fdcouk, fdorg, fpl, highlightly, names, referees, othercomps, understat
 from .evaluation import (calibration_table, expected_score, fit_calibration, match_metrics, result_dict, summarize,
                          tune, walk_forward)
 from .forecast import LeagueModels, fingerprint, load_params, prepare
@@ -233,6 +233,7 @@ def _update_champions(con, cl: list[dict], now: str) -> dict:
                 res[k] = (float(v) if k.endswith("xg") else int(v)) if v is not None else None
             if st.get("hs_tot") is not None:
                 res["hs"], res["as_"] = int(st["hs_tot"]), int(st["as_tot"])
+            res.update(NO_XG)
             src = "football-data.org+highlightly" if st else "football-data.org"
             cols = ["hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst", "ast", "hthg", "htag",
                     "hxg", "axg"]
@@ -289,6 +290,11 @@ def _fixtures_fallback(con, league, now) -> int:
     return n
 
 
+# El xG por partido (Understat/Highlightly) no se guarda en la base que se publica en GitHub: el modelo lo lee
+# de la caché local de cada fuente (data/raw, no publicada) en cada ejecución, así que no lo necesita aquí.
+NO_XG = {"hxg": None, "axg": None}
+
+
 def _update_outcomes(con, league, h, now, provisional: dict | None = None) -> int:
     """football-data.co.uk manda. Mientras no publica, marcador de football-data.org y, si los hay,
     córners/tarjetas/remates/descanso provisionales de ESPN (se sustituyen al llegar el CSV)."""
@@ -314,6 +320,7 @@ def _update_outcomes(con, league, h, now, provisional: dict | None = None) -> in
                 src = "football-data.org+espn"
         else:
             continue
+        res = {**res, **NO_XG}
         cols = ["hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst", "ast", "hthg", "htag",
                 "hxg", "axg", "c_h", "c_d", "c_a", "c_o25", "c_u25"]
         old = con.execute("SELECT * FROM outcomes WHERE match_key=?", (m["match_key"],)).fetchone()
@@ -598,7 +605,7 @@ def backtest(do_tune: bool = False, n_seasons: int = 3) -> dict:
         config.PARAMS_PATH.write_text(json.dumps(t, indent=1))
     params = load_params()
     summary = {"seasons": seasons, "params": params, "generated_at": _iso(_utcnow()), "leagues": {}}
-    calib_out, sgp_out = {}, {}
+    calib_out = {}
     with db.connect() as con:
         for lg, h in hists.items():
             recs = walk_forward(h, seasons, params)
@@ -608,7 +615,6 @@ def backtest(do_tune: bool = False, n_seasons: int = 3) -> dict:
                 rows.append(match_metrics(pay, res))
                 records.append((pay, res))
             calib_out[lg] = fit_calibration(records)
-            sgp_out[lg] = sgp.fit_corr(records)
             val = None
             if config.VALUE_ENABLED:
                 # Valor: apuestas que el modelo habría marcado con la mejor cuota disponible antes del partido
@@ -653,7 +659,6 @@ def backtest(do_tune: bool = False, n_seasons: int = 3) -> dict:
             summary["leagues"][lg] = {"overall": summarize(rows), "by_season": by_season, "calibration": cal,
                                       "calibration_params": calib_out[lg], "value": val}
     config.CALIBRATION_PATH.write_text(json.dumps(calib_out, indent=1))
-    (config.DATA_DIR / "sgp.json").write_text(json.dumps({"generated_at": _iso(_utcnow()), "leagues": sgp_out}))
     (config.DATA_DIR / "backtest_summary.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False))
     _append_backtest_history(summary)
     return {lg: v["overall"].get("n") for lg, v in summary["leagues"].items()}
@@ -759,7 +764,7 @@ def build_site(status: dict | None = None) -> None:
         hist_rows = con.execute(
             "SELECT e.*, m.league, m.kickoff_utc, m.home, m.away, m.referee, m.matchday, m.stage, p.payload, "
             "p.created_at AS pred_at, p.model_version, c.last_checked_utc AS checked_at, "
-            "o.hg, o.ag, o.hc, o.ac, o.hk, o.ak, o.hr, o.ar, o.hs, o.as_, o.hst, o.ast, o.hthg, o.htag, o.hxg, o.axg, "
+            "o.hg, o.ag, o.hc, o.ac, o.hk, o.ak, o.hr, o.ar, o.hs, o.as_, o.hst, o.ast, o.hthg, o.htag, "
             "o.source AS out_source "
             "FROM evaluations e "
             "JOIN matches m USING(match_key) JOIN predictions p ON p.id=e.prediction_id "
@@ -797,7 +802,7 @@ def build_site(status: dict | None = None) -> None:
                     "late_check": chk_min is not None and chk_min > LATE_CHECK_MIN,
                     "model_version": r["model_version"], "matchday": r["matchday"],
                     "result": {k: r[k] for k in ("hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst",
-                                                  "ast", "hthg", "htag", "hxg", "axg")},
+                                                  "ast", "hthg", "htag")},
                     "provisional": (r["out_source"] or "") != "football-data.co.uk",
                     "prediction": _round_tree(_slim(pay) | {"top_score": pay["goals"]["top_scores"][0]["score"],
                                                              "top_scores": pay["goals"]["top_scores"],
@@ -816,9 +821,7 @@ def build_site(status: dict | None = None) -> None:
     if p.exists():
         bt = json.loads(p.read_text())
     leagues = {k: {"name": v["name"], "flag": v["flag"]} for k, v in {**config.LEAGUES, **config.CUPS}.items()}
-    sgp_path = config.DATA_DIR / "sgp.json"
-    sgp_corr = json.loads(sgp_path.read_text()) if sgp_path.exists() else None
-    _dump("upcoming.json", {"generated_at": _iso(now), "leagues": leagues, "matches": upcoming, "sgp": sgp_corr,
+    _dump("upcoming.json", {"generated_at": _iso(now), "leagues": leagues, "matches": upcoming,
                             **({"value": value_day, "value_rules": {"min_edge": value.MIN_EDGE, "min_prob": value.MIN_PROB,
                                                                     "max_price": value.MAX_PRICE}} if config.VALUE_ENABLED else {})})
     _dump("history.json", {"generated_at": _iso(now), "leagues": leagues, "matches": history_out})

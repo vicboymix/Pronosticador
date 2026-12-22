@@ -293,27 +293,6 @@ def test_drift_flags_only_with_enough_data():
     assert {f["label"] for f in drift.flagged(many)} >= {"Más/menos 9,5 córners", "1X2"}
 
 
-def test_sgp_corr_detects_linked_markets():
-    from pronosticador import sgp
-    rng = np.random.default_rng(1)
-    recs = []
-    for _ in range(400):
-        shock = rng.normal()
-        sot = max(0, int(round(9 + 3 * shock + rng.normal())))
-        hg = int(rng.poisson(1.4)); ag = int(rng.poisson(1.1))
-        hst = max(sot // 2, hg); ast = max(sot - sot // 2, ag)
-        corners = int(rng.poisson(10))
-        pay = {"goals": {"xg_home": 1.4, "xg_away": 1.1, "btts": 0.5}, "sot": {"mean": 9.0}, "saves": {"mean": 6.5},
-               "corners": {"mean": 10.0}}
-        recs.append((pay, {"hg": hg, "ag": ag, "hst": hst, "ast": ast, "hc": corners, "ac": 0}))
-    out = sgp.fit_corr(recs)
-    c = np.array(out["corr"]); i = sgp.VARS.index
-    assert c[i("sot"), i("saves")] > 0.5            # más tiros a puerta, más paradas
-    assert abs(c[i("corners"), i("sot")]) < 0.2     # independientes en los datos simulados
-    assert np.all(np.linalg.eigvalsh(c) > 0)
-    assert sgp.fit_corr(recs[:50]) is None
-
-
 def test_web_version_consistent():
     """index.html (?v=), app.js (APP_VERSION) y version.json deben llevar la misma versión para que avise de actualizar."""
     import re
@@ -334,3 +313,13 @@ def test_expected_score_follows_1x2_favourite():
     assert expected_score(g)["score"] == "1-1"
     m = match_metrics({"goals": {**g, "over_2.5": 0.5, "btts": 0.5}}, {"hg": 1, "ag": 1})
     assert m["hit_score"] == 1 and m["hit_score_pick"] == 1
+
+
+def test_dump_does_not_publish_xg(tmp_path):
+    p, d = tmp_path / "t.sqlite", tmp_path / "t.sql"
+    with db.connect(p) as con:
+        con.execute("INSERT INTO outcomes(match_key, hg, ag, hxg, axg, source) VALUES ('k', 1, 0, 1.7, 0.4, 'x')")
+    db.dump(p, d)
+    assert "1.7" not in d.read_text()
+    with db.connect(p) as con:   # la base local no se toca
+        assert con.execute("SELECT hxg FROM outcomes").fetchone()[0] == 1.7
