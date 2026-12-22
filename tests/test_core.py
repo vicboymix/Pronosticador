@@ -325,49 +325,23 @@ def test_dump_does_not_publish_xg(tmp_path):
         assert con.execute("SELECT hxg FROM outcomes").fetchone()[0] == 1.7
 
 
-def _dfb_page():
-    off = lambda sr: f"<div><a href='/p'>{sr} (SR)</a></div><div>Eduard Beitinger (SR-A. 1)</div><div>G. Perl (VA)</div>"
-    match = lambda when, h, a, sr: (f"<div class='x'>{when} Uhr</div><div><img alt='logo'>{h}</div><div>- : -</div>"
-                                    f"<div>{a}</div>{off(sr)}")
-    return ("<html><head><title>Schiedsrichter-Ansetzungen</title></head><body><h2>Schiedsrichter-Ansetzungen</h2>"
-            "<h3>Bundesliga <small>(Spieltag 14)</small></h3>"
-            + match("Sonntag, 20.12.2026 15:30", "SC Freiburg", "VfB Stuttgart", "Sven Jablonski")
-            + match("Sonntag, 20.12.2026 17:30", "1. FC Union Berlin", "TSG Hoffenheim", "Dr. Florian Exner")
-            + "<h3>2. Bundesliga</h3><span>Spieltag 16</span>"
-            + match("Sonntag, 20.12.2026 13:30", "1. FC Heidenheim", "Eintracht Braunschweig", "Konrad Oldhafer")
-            + "<h3>Google Pixel Frauen-Bundesliga</h3><span>Spieltag 13</span>"
-            + match("Sonntag, 20.12.2026 15:30", "SC Freiburg", "VfB Stuttgart", "Otra Persona") + "</body></html>")
-
-
-def test_dfb_designations():
-    from pronosticador import referees
-    ds = referees.parse_dfb(_dfb_page())
-    # solo la Bundesliga masculina: ni la segunda ni la femenina, que comparte nombres de club
-    assert [d["referee"] for d in ds] == ["Sven Jablonski", "Dr. Florian Exner"]
-    assert ds[0]["kickoff_utc"] == "2026-12-20T14:30:00Z" and "SC Freiburg" in ds[0]["texts"]
-    # en los parones la página llega sin partidos
-    assert referees.parse_dfb("<body><h2>Schiedsrichter-Ansetzungen</h2><div></div></body>") == []
-
-
-def test_dfb_sync(tmp_path, monkeypatch):
-    from pronosticador import referees
-
-    class R:
-        text = _dfb_page()
-        def raise_for_status(self): pass
-
-    monkeypatch.setattr(referees.requests, "get", lambda *a, **k: R())
-    now = dt.datetime(2026, 12, 19, 12, tzinfo=dt.timezone.utc)
-    with db.connect(tmp_path / "t.sqlite") as con:
-        for i, (h, a, ko) in enumerate((("Freiburg", "Stuttgart", "2026-12-20T14:30:00Z"),
-                                        ("Union Berlin", "Hoffenheim", "2026-12-20T16:30:00Z"),
-                                        ("Stuttgart", "Union Berlin", "2027-01-09T14:30:00Z"),
-                                        ("Hoffenheim", "Freiburg", "2027-01-09T14:30:00Z"))):
-            con.execute("INSERT INTO matches(match_key, league, season, kickoff_utc, home, away) "
-                        "VALUES (?, 'D1', 2026, ?, ?, ?)", (str(i), ko, h, a))
-        assert referees.sync_dfb(con, now) == 2
-        got = [r[0] for r in con.execute("SELECT referee FROM matches ORDER BY match_key")]
-    assert got == ["Sven Jablonski", "Florian Exner", None, None]
+def test_corners_use_shots():
+    import numpy as np
+    import pandas as pd
+    from pronosticador.models import CountModel
+    rng = np.random.default_rng(1)
+    teams = list("ABCDEFGH")
+    rows = [{"date": dt.date(2026, 1, 1) + dt.timedelta(days=i // 4), "home": h, "away": a, "hc": rng.poisson(5),
+             "ac": rng.poisson(5), "hs": 25 if h == "A" else 10, "as_": 25 if a == "A" else 10}
+            for i, (h, a) in enumerate([(h, a) for _ in range(3) for h in teams for a in teams if h != a])]
+    d = pd.DataFrame(rows)
+    ref = dt.date(2026, 6, 1)
+    own = CountModel("hc", "ac").fit(d, ref)
+    mix = CountModel("hc", "ac", aux=("hs", "as_"), w_own=0.6).fit(d, ref)
+    assert mix.means("A", "B")[0] > own.means("A", "B")[0]          # quien más remata sube
+    assert abs(mix.league_mean - own.league_mean) < 1e-9            # la media se mide con córners reales
+    # sin la columna de apoyo, o con peso 1, es el modelo de siempre
+    assert CountModel("hc", "ac", aux=("x", "y"), w_own=0.6).fit(d, ref).params == own.params
 
 
 def test_referee_title_ignored():

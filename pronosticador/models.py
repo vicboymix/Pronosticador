@@ -185,6 +185,8 @@ class CountModel:
     ridge: float = 6.0
     ref_ridge: float = 15.0
     use_referee: bool = False
+    aux: tuple[str, str] | None = None   # señal de apoyo (p. ej. remates para los córners)
+    w_own: float = 1.0          # peso del propio conteo; el resto, la señal de apoyo escalada
     window_days: int = 1100
     params: dict = field(default_factory=dict)
     k_total: float = 50.0
@@ -204,8 +206,15 @@ class CountModel:
         ix = {t: i for i, t in enumerate(teams)}
         h = d["home"].map(ix).to_numpy()
         a = d["away"].map(ix).to_numpy()
-        yh = d[self.home_col].to_numpy(float)
-        ya = d[self.away_col].to_numpy(float)
+        yh = d[self.home_col].to_numpy(float).copy()
+        ya = d[self.away_col].to_numpy(float).copy()
+        y_real = yh + ya            # la dispersión y la media se miden con el conteo real
+        if self.aux and self.w_own < 1 and all(c in d for c in self.aux):
+            xh, xa = (d[c].to_numpy(float) for c in self.aux)
+            ok = ~np.isnan(xh) & ~np.isnan(xa)
+            conv = y_real[ok].sum() / max(xh[ok].sum() + xa[ok].sum(), 1)
+            yh[ok] = self.w_own * yh[ok] + (1 - self.w_own) * conv * xh[ok]
+            ya[ok] = self.w_own * ya[ok] + (1 - self.w_own) * conv * xa[ok]
         n = len(teams)
         refs = []
         if self.use_referee and "ref_key" in d:
@@ -250,7 +259,7 @@ class CountModel:
         # Dispersión del total (binomial negativa) por momentos ponderados
         radd = np.where(has_r, rf[np.clip(r_idx, 0, None)] if nr else 0.0, 0.0)
         m_tot = np.exp(mu + home + f[h] + ag_[a] + radd) + np.exp(mu + f[a] + ag_[h] + radd)
-        y_tot = yh + ya
+        y_tot = y_real
         excess = np.sum(w * ((y_tot - m_tot) ** 2 - m_tot)) / np.sum(w * m_tot ** 2)
         self.k_total = float(1 / excess) if excess > 1e-3 else 1000.0
         self.league_mean = float(np.average(y_tot, weights=w))

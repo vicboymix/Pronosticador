@@ -196,7 +196,34 @@ def study(args) -> tuple[str, dict]:
         return lg, {"error": traceback.format_exc()[-1500:]}
 
 
+def _model_job(args) -> tuple[str, str, list]:
+    """Backtest del modelo de la app tal cual ("ahora") o sin señales de apoyo ("antes")."""
+    from . import forecast
+    from .evaluation import match_metrics, result_dict, walk_forward
+    lg, label, h, seasons, params = args
+    if label == "antes":
+        forecast.CORNERS_W = forecast.CARDS_W = 1.0
+    return lg, label, [match_metrics(pay, result_dict(r)) for r, pay in walk_forward(h, seasons, params)]
+
+
+def compare_model() -> None:
+    from . import pipeline
+    from .evaluation import summarize
+    cur = config.season_start_year(dt.date.today())
+    seasons, params = list(range(cur - 3, cur + 1)), load_params()
+    jobs = [(lg, label, h, seasons, params) for lg in config.LEAGUES for h in [pipeline.history(lg)]
+            for label in ("antes", "ahora")]
+    keys = ("n", "logloss_1x2", "corners_mae", "brier_c95", "hit_c95", "cards_mae", "brier_k45", "hit_k45")
+    with ProcessPoolExecutor(max(1, os.cpu_count() or 1), max_tasks_per_child=1) as ex:
+        for lg, label, rows in ex.map(_model_job, jobs):
+            s = summarize(rows)
+            print("MODELO", lg, label, json.dumps({k: round(s[k], 4) for k in keys}), flush=True)
+
+
 def run() -> None:
+    if os.environ.get("MEJORAS_PARTS") == "modelo":
+        compare_model()
+        return
     cur = config.season_start_year(dt.date.today())
     seasons = list(range(cur - 3, cur + 1))
     params = load_params()

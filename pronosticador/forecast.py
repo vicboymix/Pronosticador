@@ -23,6 +23,9 @@ EXTRA = {
     "sot": ("hst", "ast", (6.5, 7.5, 8.5, 9.5, 10.5)),
     "saves": ("hsv", "asv", (3.5, 4.5, 5.5, 6.5, 7.5)),   # paradas que cada equipo provoca al portero rival
 }
+# Señales de apoyo (fuentes_study): los remates afinan los córners y las faltas, las tarjetas. En la Serie A
+# las faltas no mejoran las tarjetas.
+CORNERS_W, CARDS_W, CARDS_W_BY_LEAGUE = 0.6, 0.8, {"I1": 1.0}
 DEFAULT_PARAMS = {"xi": 0.0019, "w_goals": 0.7, "ridge": 2.0, "use_xg": True}
 
 
@@ -59,11 +62,13 @@ class LeagueModels:
         self.corners = None
         self.cards = None
         try:
-            self.corners = CountModel("hc", "ac", xi=params["xi"]).fit(hist, ref)
+            self.corners = CountModel("hc", "ac", xi=params["xi"], aux=("hs", "as_"), w_own=CORNERS_W).fit(hist, ref)
         except ValueError as e:
             log.warning("Sin modelo de córners: %s", e)
         try:
-            self.cards = CountModel("hk", "ak", xi=params["xi"], use_referee=True).fit(hist, ref)
+            league = hist["league"].iloc[0] if "league" in hist and len(hist) else None
+            self.cards = CountModel("hk", "ak", xi=params["xi"], use_referee=True, aux=("hf", "af"),
+                                    w_own=CARDS_W_BY_LEAGUE.get(league, CARDS_W)).fit(hist, ref)
         except ValueError as e:
             log.warning("Sin modelo de tarjetas: %s", e)
         self.extra = {}
