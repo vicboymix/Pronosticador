@@ -18,7 +18,7 @@ from . import config, names
 
 log = logging.getLogger(__name__)
 BASE = "https://soccer.highlightly.net"
-LEAGUES = {"SP1": "La Liga", "E0": "Premier League", "CL": "UEFA Champions League"}
+LEAGUES = {"SP1": "La Liga", "E0": "Premier League", "D1": "Bundesliga", "CL": "UEFA Champions League"}
 DAILY_CAP = 90           # deja margen sobre las 100 diarias
 PER_RUN_CAP = 30         # se reparte entre las 8 ejecuciones del día
 DIR = config.RAW_DIR / "highlightly"
@@ -133,8 +133,9 @@ def referee_name(raw: str | None) -> str | None:
 
 
 def sync(con, budget: Budget | None = None) -> dict:
-    """Descarga lo pendiente respetando el límite: primero árbitros de próximos partidos de LaLiga,
-    luego partidos terminados recientes (y hacia atrás en la temporada), y Champions al final."""
+    """Descarga lo pendiente respetando el límite: primero árbitros de próximos partidos de LaLiga y
+    Bundesliga (respaldo de las fuentes oficiales), luego partidos terminados de LaLiga y Premier (del más reciente
+    hacia atrás en la temporada), Champions y, con lo que sobre, Bundesliga."""
     if not key():
         return {"enabled": False}
     budget = budget or Budget()
@@ -153,18 +154,18 @@ def sync(con, budget: Budget | None = None) -> dict:
                 return it
         return None
 
-    # 1) Árbitro designado para partidos de LaLiga en las próximas 36 h
-    soon = con.execute("SELECT * FROM matches WHERE league='SP1' AND referee IS NULL AND kickoff_utc > ? "
+    # 1) Árbitro designado para partidos de LaLiga y Bundesliga en las próximas 36 h
+    soon = con.execute("SELECT * FROM matches WHERE league IN ('SP1', 'D1') AND referee IS NULL AND kickoff_utc > ? "
                        "AND kickoff_utc < ?", (now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                                                (now + dt.timedelta(hours=36)).strftime("%Y-%m-%dT%H:%M:%SZ"))
                        ).fetchall()
-    known = known_for("SP1")
     for m in soon:
+        lg, known = m["league"], known_for(m["league"])
         if not budget.ok():
             break
-        it = find("SP1", m["kickoff_utc"][:10], m["home"], m["away"], known)
+        it = find(lg, m["kickoff_utc"][:10], m["home"], m["away"], known)
         if not it:  # la lista guardada puede ser vieja: se pide de nuevo una vez
-            it = find("SP1", m["kickoff_utc"][:10], m["home"], m["away"], known, refresh=True)
+            it = find(lg, m["kickoff_utc"][:10], m["home"], m["away"], known, refresh=True)
         if not it:
             log.info("Highlightly: %s - %s (%s) no aparece en su lista", m["home"], m["away"], m["kickoff_utc"])
             stats["referee_not_listed"] += 1
@@ -179,8 +180,8 @@ def sync(con, budget: Budget | None = None) -> dict:
                         (ref, m["match_key"]))
             stats["referees"] += 1
 
-    # 2) Partidos terminados de LaLiga y Premier sin detalle, de más reciente a más antiguo
-    for lg in ("SP1", "E0"):
+    def finished(lg):
+        """Partidos terminados sin detalle, de más reciente a más antiguo."""
         known = known_for(lg)
         done = con.execute("SELECT * FROM matches WHERE league=? AND kickoff_utc < ? AND status IN "
                            "('FINISHED','AWARDED') ORDER BY kickoff_utc DESC",
@@ -201,9 +202,13 @@ def sync(con, budget: Budget | None = None) -> dict:
             if d:
                 stats["details"] += 1
                 ref = referee_name(d.get("referee"))
-                if lg == "SP1" and ref and not m["referee"]:
+                if lg != "E0" and ref and not m["referee"]:
                     con.execute("UPDATE matches SET referee=?, referee_source='highlightly' WHERE match_key=?",
                                 (ref, m["match_key"]))
+
+    # 2) LaLiga y Premier
+    finished("SP1")
+    finished("E0")
 
     # 3) Champions (para la fase siguiente): partidos jugados por fecha
     cl_dates = sorted({r[0][:10] for r in con.execute(
@@ -218,6 +223,9 @@ def sync(con, budget: Budget | None = None) -> dict:
             if not _match_path(it["id"]).exists() and it.get("state") == "Finished":
                 if match_detail(it["id"], budget):
                     stats["details"] += 1
+
+    # 4) Bundesliga
+    finished("D1")
     stats["requests_today"] = budget.used_today
     return stats
 

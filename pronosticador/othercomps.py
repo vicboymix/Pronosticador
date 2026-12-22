@@ -22,6 +22,8 @@ COMPS = {
     "eng.fa": "FA Cup",
     "eng.league_cup": "Copa de la Liga inglesa",
     "eng.charity": "Community Shield",
+    "ger.dfb_pokal": "Copa de Alemania",
+    "ger.super_cup": "Supercopa de Alemania",
     "uefa.europa": "Europa League",
     "uefa.europa.conf": "Conference League",
 }

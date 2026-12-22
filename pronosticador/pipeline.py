@@ -59,6 +59,13 @@ def history(league: str, download: bool = True) -> pd.DataFrame:
         rows = con.execute("SELECT season, home, away, referee FROM matches WHERE league=? AND referee IS NOT NULL",
                            (league,)).fetchall()
     stored = {(r["season"], r["home"], r["away"]): names.referee_key(r["referee"], league) for r in rows}
+    past = config.LEAGUES[league].get("past_referees", 0)
+    if past:
+        cur, known = config.season_start_year(dt.date.today()), set(h["home"]) | set(h["away"])
+        for r in fdorg.past_referees(league, config.LEAGUES[league]["fdorg"], [cur - k for k in range(1, past + 1)]):
+            k = (r["season"], names.canonical_team(r["home"], r["home_short"], known),
+                 names.canonical_team(r["away"], r["away_short"], known))
+            stored.setdefault(k, names.referee_key(r["referee"], league))
     if stored:
         keys = list(zip(h["season"], h["home"], h["away"]))
         h["ref_key"] = [rk if rk else stored.get(k) for rk, k in zip(h["ref_key"], keys)]
@@ -847,8 +854,9 @@ def build_site(status: dict | None = None) -> None:
 
 
 # Cuánto antes del inicio debería estar ya el árbitro: la RFEF publica las designaciones el jueves o el
-# viernes; premierleague.com solo lo da ~1 h antes, así que en la Premier solo se avisa en la última pasada.
-REF_ALERT_MIN = {"SP1": 24 * 60, "E0": 30}
+# viernes y el DFB antes de la jornada; premierleague.com solo lo da ~1 h antes, así que en la Premier solo se avisa
+# en la última pasada.
+REF_ALERT_MIN = {"SP1": 24 * 60, "E0": 30, "D1": 24 * 60}
 STALE_HISTORY_DAYS = 10
 
 
@@ -864,7 +872,7 @@ def alerts(con, now: dt.datetime, upd: dict) -> list[dict]:
         for r in rows:
             out.append({"level": "warn", "kind": "referee", "league": lg, "kickoff": r["kickoff_utc"],
                         "text": f"Falta el árbitro del {r['home']} - {r['away']} ({names_[lg]})."})
-    src = {"SP1": "la RFEF", "E0": "premierleague.com"}
+    src = {"SP1": "la RFEF", "E0": "premierleague.com", "D1": "la federación alemana (DFB)"}
     for lg, v in (upd.get("referees") or {}).items():
         if isinstance(v, str) and v.startswith("error"):
             out.append({"level": "error", "kind": "source", "league": lg,

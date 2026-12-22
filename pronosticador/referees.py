@@ -4,6 +4,8 @@
   jornada (normalmente el jueves o el viernes anterior).
 - Premier: la API pública de premierleague.com incluye el árbitro principal de cada partido en
   cuanto se anuncia (normalmente el lunes de la semana del partido).
+- Bundesliga: la página de designaciones del Datencenter de la federación alemana (DFB). Solo lista las
+  próximas; en los parones aparece vacía.
 
 football-data.org (plan gratis) solo da el árbitro cuando el partido ya se ha jugado, así que sin
 esto la app mostraría "Árbitro pendiente" hasta el final.
@@ -12,6 +14,7 @@ from __future__ import annotations
 
 import datetime as dt
 import difflib
+import html
 import io
 import json
 import logging
@@ -32,6 +35,7 @@ DAYS_AHEAD = 8
 
 RFEF = "https://rfef.es"
 RFEF_LIST = RFEF + "/es/noticias/arbitros/designaciones"
+DFB_URL = "https://datencenter.dfb.de/global_referee_schedule"
 PL_API = "https://footballapi.pulselive.com/football"
 PL_HEADERS = {**UA, "Origin": "https://www.premierleague.com"}
 
@@ -68,8 +72,8 @@ def _rfef_designations() -> list[dict]:
     """Designaciones de Primera de los artículos recientes de rfef.es (con caché por artículo)."""
     cache_p = DIR / "rfef_articles.json"
     cache = json.loads(cache_p.read_text()) if cache_p.exists() else {}
-    html = requests.get(RFEF_LIST, headers=UA, timeout=30).text
-    arts = sorted(set(re.findall(r'href="(/es/noticias/designaciones[^"#?]*)"', html)))
+    listing = requests.get(RFEF_LIST, headers=UA, timeout=30).text
+    arts = sorted(set(re.findall(r'href="(/es/noticias/designaciones[^"#?]*)"', listing)))
     out = []
     for a in arts:
         if a not in cache:
@@ -178,10 +182,67 @@ def sync_premier(con, now: dt.datetime) -> int:
     return n
 
 
+# ---------------------------------------------------------------- Bundesliga (DFB)
+
+_DFB_WHEN = re.compile(r"(\d{2}\.\d{2}\.\d{4})\D{1,12}?(\d{1,2}:\d{2})")
+_DFB_COMP = re.compile(r"^(?P<comp>[^()]*?(?:Bundesliga|Liga|Pokal)[^()]*?)\W*(?:\d+\W*Spieltag|Spieltag\W*\d+)?\W*$")
+BERLIN = ZoneInfo("Europe/Berlin")
+
+
+def parse_dfb(page: str) -> list[dict]:
+    """Página de designaciones del DFB -> [{kickoff_utc, texts, referee}], solo de la Bundesliga masculina.
+
+    Mezcla todas las competiciones, cada una bajo su título; se lee por el texto visible (fecha, equipos y
+    "Nombre (SR)", el árbitro principal) para no depender de las clases del HTML. Sin título reconocido no
+    se devuelve nada: la liga femenina comparte nombres de club.
+    """
+    page = re.sub(r"(?is)<(script|style|svg|head)\b.*?</\1>", " ", page)
+    toks = [re.sub(r"\s+", " ", html.unescape(t)).strip() for t in re.split(r"<[^>]+>", page)]
+    out, comp, cur, prev = [], None, None, ""
+    for t in (t for t in toks if t):
+        when, head = _DFB_WHEN.search(t), _DFB_COMP.match(t)
+        if when:
+            local = dt.datetime.strptime(" ".join(when.groups()), "%d.%m.%Y %H:%M").replace(tzinfo=BERLIN)
+            cur = {"comp": comp, "kickoff_utc": local.astimezone(dt.timezone.utc).strftime(FMT), "texts": [],
+                   "referee": None}
+            out.append(cur)
+        elif head and "(" not in t:
+            comp, cur = head["comp"].strip(), None
+        elif cur is not None and cur["referee"] is None:
+            if "(SR)" in t:
+                cur["referee"] = t.split("(SR)")[0].strip() or prev
+            else:
+                cur["texts"].append(t)
+        prev = t
+    return [{k: x[k] for k in ("kickoff_utc", "texts", "referee")} for x in out
+            if x["comp"] == "Bundesliga" and x["referee"]]
+
+
+def sync_dfb(con, now: dt.datetime) -> int:
+    pending = con.execute("SELECT * FROM matches WHERE league='D1' AND referee IS NULL AND kickoff_utc > ? "
+                          "AND kickoff_utc < ?", (now.strftime(FMT), (now + dt.timedelta(days=DAYS_AHEAD)).strftime(FMT))
+                          ).fetchall()
+    if not pending:
+        return 0
+    known = {r[0] for r in con.execute("SELECT DISTINCT home FROM matches WHERE league='D1'")}
+    by_teams = {(p["home"], p["away"]): p for p in pending}
+    r = requests.get(DFB_URL, headers=UA, timeout=30)
+    r.raise_for_status()
+    n = 0
+    for d in parse_dfb(r.text):
+        teams = list(dict.fromkeys(t for t in (names.match_known(x, None, known) for x in d["texts"]) if t))
+        m = by_teams.get(tuple(teams[:2]))
+        if m is None or m["kickoff_utc"][:10] != d["kickoff_utc"][:10]:
+            continue
+        n += con.execute("UPDATE matches SET referee=?, referee_source='dfb' WHERE match_key=? AND referee IS NULL",
+                         (names.strip_title(d["referee"]), m["match_key"])).rowcount
+    return n
+
+
 def sync(con) -> dict:
     now = dt.datetime.now(dt.timezone.utc)
     out = {}
-    for name, fn in (("SP1", sync_rfef), ("E0", sync_premier)):
+    for name, fn in (("SP1", sync_rfef), ("E0", sync_premier), ("D1", sync_dfb)):
         try:
             out[name] = fn(con, now)
         except Exception as e:  # noqa: BLE001

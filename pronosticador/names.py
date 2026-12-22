@@ -64,6 +64,20 @@ ALIASES = {
     "union saint gilloise": "St. Gilloise", "galatasaray": "Galatasaray", "fenerbahce": "Fenerbahce",
     "celtic": "Celtic", "rangers": "Rangers", "olympiakos": "Olympiakos", "olympiacos": "Olympiakos",
     "olympiacos piraeus": "Olympiakos", "paok": "PAOK", "pae aek": "AEK", "aek athens": "AEK", "aek": "AEK", "panathinaikos": "Panathinaikos",
+    # Bundesliga (nombres de football-data.org, DFB, ESPN y Highlightly)
+    "sc freiburg": "Freiburg", "freiburg": "Freiburg", "augsburg": "Augsburg", "stuttgart": "Stuttgart",
+    "tsg hoffenheim": "Hoffenheim", "tsg hoffenheim 1899": "Hoffenheim", "hoffenheim": "Hoffenheim",
+    "union berlin": "Union Berlin", "mainz": "Mainz", "fsv mainz": "Mainz", "mainz 05": "Mainz",
+    "sv werder bremen": "Werder Bremen", "werder bremen": "Werder Bremen", "bremen": "Werder Bremen",
+    "vfl wolfsburg": "Wolfsburg", "wolfsburg": "Wolfsburg", "koln": "FC Koln", "cologne": "FC Koln",
+    "heidenheim": "Heidenheim", "st pauli": "St Pauli", "vfl bochum": "Bochum", "bochum": "Bochum",
+    "schalke": "Schalke 04", "hamburg": "Hamburg", "hamburger": "Hamburg", "holstein kiel": "Holstein Kiel",
+    "kieler sv holstein": "Holstein Kiel", "sv elversberg": "Elversberg", "elversberg": "Elversberg",
+    "sc paderborn": "Paderborn", "paderborn": "Paderborn", "hertha bsc": "Hertha", "hertha berlin": "Hertha",
+    "sv darmstadt": "Darmstadt", "hannover": "Hannover", "hannover sv": "Hannover",
+    "borussia m gladbach": "M'gladbach", "monchengladbach": "M'gladbach", "gladbach": "M'gladbach",
+    "bayern": "Bayern Munich", "leverkusen": "Leverkusen", "leipzig": "RB Leipzig", "dortmund": "Dortmund",
+    "frankfurt": "Ein Frankfurt",
     # Premier
     "atletico madrid": "Ath Madrid", "real betis": "Betis", "athletic club": "Ath Bilbao", "atletico madrid": "Ath Madrid", "celta vigo": "Celta",
     "sd huesca": "Huesca", "deportivo alaves": "Alaves", "real valladolid": "Valladolid",
@@ -170,6 +184,11 @@ def match_known(name: str | None, short: str | None, known: set[str]) -> str | N
     return None
 
 
+def strip_title(name: str) -> str:
+    """'Dr. Robin Braun' -> 'Robin Braun' (la federación alemana pone el título y otras fuentes no)."""
+    return re.sub(r"^(?:(?:Prof|Dr)\b\.?\s*)+", "", name.strip())
+
+
 def referee_key(name: str | None, league: str) -> str | None:
     """Clave normalizada de árbitro.
 
@@ -178,7 +197,7 @@ def referee_key(name: str | None, league: str) -> str | None:
     """
     if not name or str(name).strip().lower() in {"nan", "none", ""}:
         return None
-    s = strip_accents(str(name)).strip()
+    s = strip_accents(strip_title(str(name))).strip()
     s = re.sub(r"\s+", " ", s)
     parts = s.replace(".", " ").split()
     if league == "E0":

@@ -21,10 +21,13 @@ MODEL_VERSION = "1.4.1"
 CHANGELOG_PATH = DATA_DIR / "changelog.json"
 BACKTEST_HISTORY_PATH = DATA_DIR / "backtest_history.json"
 
-# Ligas de la primera versión. Clave = código de división de football-data.co.uk
+# Ligas con pronóstico propio. Clave = código de división de football-data.co.uk
+# past_referees: temporadas anteriores cuyo árbitro se lee de football-data.org (el CSV no lo trae)
 LEAGUES = {
     "SP1": {"name": "LaLiga", "fdorg": "PD", "flag": "🇪🇸", "tz": "Europe/Madrid"},
     "E0": {"name": "Premier League", "fdorg": "PL", "flag": "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "tz": "Europe/London"},
+    "D1": {"name": "Bundesliga", "fdorg": "BL1", "flag": "🇩🇪", "tz": "Europe/Berlin",
+           "past_referees": 2},
 }
 EUROPE_COMPS = ["CL"]
 
@@ -62,6 +65,10 @@ DERBIES = {
         ("Newcastle", "Sunderland"), ("Aston Villa", "Wolves"), ("Crystal Palace", "Brighton"),
         ("West Ham", "Tottenham"), ("West Ham", "Chelsea"), ("Arsenal", "Man United"),
         ("Leeds", "Man United"), ("Fulham", "Chelsea"), ("Nott'm Forest", "Leicester"),
+        ("Dortmund", "Schalke 04"), ("Bayern Munich", "Dortmund"), ("FC Koln", "M'gladbach"),
+        ("FC Koln", "Leverkusen"), ("Hamburg", "Werder Bremen"), ("Hamburg", "St Pauli"),
+        ("Union Berlin", "Hertha"), ("Bayern Munich", "Augsburg"), ("Dortmund", "M'gladbach"),
+        ("Ein Frankfurt", "Mainz"), ("Stuttgart", "Hoffenheim"), ("Dortmund", "Bochum"), ("Schalke 04", "Bochum"),
     ]
 }
 

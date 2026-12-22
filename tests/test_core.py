@@ -323,3 +323,53 @@ def test_dump_does_not_publish_xg(tmp_path):
     assert "1.7" not in d.read_text()
     with db.connect(p) as con:   # la base local no se toca
         assert con.execute("SELECT hxg FROM outcomes").fetchone()[0] == 1.7
+
+
+def _dfb_page():
+    off = lambda sr: f"<div><a href='/p'>{sr} (SR)</a></div><div>Eduard Beitinger (SR-A. 1)</div><div>G. Perl (VA)</div>"
+    match = lambda when, h, a, sr: (f"<div class='x'>{when} Uhr</div><div><img alt='logo'>{h}</div><div>- : -</div>"
+                                    f"<div>{a}</div>{off(sr)}")
+    return ("<html><head><title>Schiedsrichter-Ansetzungen</title></head><body><h2>Schiedsrichter-Ansetzungen</h2>"
+            "<h3>Bundesliga <small>(Spieltag 14)</small></h3>"
+            + match("Sonntag, 20.12.2026 15:30", "SC Freiburg", "VfB Stuttgart", "Sven Jablonski")
+            + match("Sonntag, 20.12.2026 17:30", "1. FC Union Berlin", "TSG Hoffenheim", "Dr. Florian Exner")
+            + "<h3>2. Bundesliga</h3><span>Spieltag 16</span>"
+            + match("Sonntag, 20.12.2026 13:30", "1. FC Heidenheim", "Eintracht Braunschweig", "Konrad Oldhafer")
+            + "<h3>Google Pixel Frauen-Bundesliga</h3><span>Spieltag 13</span>"
+            + match("Sonntag, 20.12.2026 15:30", "SC Freiburg", "VfB Stuttgart", "Otra Persona") + "</body></html>")
+
+
+def test_dfb_designations():
+    from pronosticador import referees
+    ds = referees.parse_dfb(_dfb_page())
+    # solo la Bundesliga masculina: ni la segunda ni la femenina, que comparte nombres de club
+    assert [d["referee"] for d in ds] == ["Sven Jablonski", "Dr. Florian Exner"]
+    assert ds[0]["kickoff_utc"] == "2026-12-20T14:30:00Z" and "SC Freiburg" in ds[0]["texts"]
+    # en los parones la página llega sin partidos
+    assert referees.parse_dfb("<body><h2>Schiedsrichter-Ansetzungen</h2><div></div></body>") == []
+
+
+def test_dfb_sync(tmp_path, monkeypatch):
+    from pronosticador import referees
+
+    class R:
+        text = _dfb_page()
+        def raise_for_status(self): pass
+
+    monkeypatch.setattr(referees.requests, "get", lambda *a, **k: R())
+    now = dt.datetime(2026, 12, 19, 12, tzinfo=dt.timezone.utc)
+    with db.connect(tmp_path / "t.sqlite") as con:
+        for i, (h, a, ko) in enumerate((("Freiburg", "Stuttgart", "2026-12-20T14:30:00Z"),
+                                        ("Union Berlin", "Hoffenheim", "2026-12-20T16:30:00Z"),
+                                        ("Stuttgart", "Union Berlin", "2027-01-09T14:30:00Z"),
+                                        ("Hoffenheim", "Freiburg", "2027-01-09T14:30:00Z"))):
+            con.execute("INSERT INTO matches(match_key, league, season, kickoff_utc, home, away) "
+                        "VALUES (?, 'D1', 2026, ?, ?, ?)", (str(i), ko, h, a))
+        assert referees.sync_dfb(con, now) == 2
+        got = [r[0] for r in con.execute("SELECT referee FROM matches ORDER BY match_key")]
+    assert got == ["Sven Jablonski", "Florian Exner", None, None]
+
+
+def test_referee_title_ignored():
+    assert names.referee_key("Dr. Robin Braun", "D1") == names.referee_key("Robin Braun", "D1") == "Robin Braun"
+    assert names.referee_key("Drazen Petrovic", "D1") == "Drazen Petrovic"
