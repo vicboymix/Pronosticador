@@ -131,6 +131,17 @@ def run() -> None:
     lg = os.environ.get("LIGA") or "D1"
     if lg not in CANDIDATES:
         raise SystemExit(f"Liga no preparada para el estudio: {lg}")
+    if os.environ.get("MEJORAS_PARTS") == "arbitros":
+        import re
+        import requests
+        r = requests.get("https://datencenter.dfb.de/global_referee_schedule",
+                         headers={"User-Agent": "Mozilla/5.0 (pronosticador personal)"}, timeout=30)
+        print("DFB", r.status_code, len(r.text))
+        body = re.sub(r"(?is)<(script|style|svg)\b.*?</\1>", "", r.text)
+        i = max(body.find("Spieltag") - 1500, 0)
+        print(re.sub(r"\s+", " ", body[i:i + 9000]))
+        print("TITULOS", re.findall(r"(?is)<h\d[^>]*>.*?</h\d>", body)[:20])
+        return
     with ProcessPoolExecutor(min(3, os.cpu_count() or 1)) as ex:
         res = list(ex.map(_one, [lg, "SP1", "E0"]))
     for r in res:
