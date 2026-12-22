@@ -142,6 +142,20 @@ def run() -> None:
         print(re.sub(r"\s+", " ", body[i:i + 9000]))
         print("TITULOS", re.findall(r"(?is)<h\d[^>]*>.*?</h\d>", body)[:20])
         return
+    if os.environ.get("MEJORAS_PARTS") == "ensayo":
+        # Ensayo de la pasada completa con la liga nueva: no guarda nada y no gasta consultas de Highlightly
+        from . import pipeline
+        os.environ.pop("HIGHLIGHTLY_KEY", None)
+        config.HORIZON_DAYS = 21
+        st = pipeline.update()
+        print("ENSAYO update", json.dumps({k: v for k, v in st.items() if k != "unmapped_teams"}, ensure_ascii=False))
+        print("ENSAYO evaluate", pipeline.evaluate(), "predict", pipeline.predict())
+        pipeline.build_site(st)
+        up = json.loads((config.SITE_DATA_DIR / "upcoming.json").read_text())
+        ms = [m for m in up["matches"] if m["league"] == lg]
+        print("ENSAYO partidos", len(ms), "avisos", json.loads((config.SITE_DATA_DIR / "status.json").read_text())["alerts"])
+        print("ENSAYO json", json.dumps(ms[:3], ensure_ascii=False))
+        return
     if os.environ.get("MEJORAS_PARTS") == "tarjetas":
         # ¿mejora las tarjetas conocer el árbitro? Con el histórico completo de la app, con y sin él
         from . import pipeline
