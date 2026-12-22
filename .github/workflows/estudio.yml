@@ -6,7 +6,7 @@ on:
       task:
         description: "Estudio a ejecutar"
         type: choice
-        options: [rivales, mejoras]
+        options: [rivales, mejoras, alineaciones]
         default: rivales
       parts:
         description: "Partes del estudio de mejoras (grid,xg,fatigue,promoted,counts o all)"
