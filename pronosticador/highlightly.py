@@ -133,8 +133,8 @@ def referee_name(raw: str | None) -> str | None:
 
 
 def sync(con, budget: Budget | None = None) -> dict:
-    """Descarga lo pendiente respetando el límite: primero árbitros de próximos partidos de LaLiga y
-    Bundesliga (respaldo de las fuentes oficiales), luego partidos terminados de LaLiga y Premier (del más reciente
+    """Descarga lo pendiente respetando el límite: primero árbitros de próximos partidos de LaLiga
+    (respaldo de la fuente oficial), luego partidos terminados de LaLiga y Premier (del más reciente
     hacia atrás en la temporada), Champions y, con lo que sobre, Bundesliga."""
     if not key():
         return {"enabled": False}
@@ -154,8 +154,8 @@ def sync(con, budget: Budget | None = None) -> dict:
                 return it
         return None
 
-    # 1) Árbitro designado para partidos de LaLiga y Bundesliga en las próximas 36 h
-    soon = con.execute("SELECT * FROM matches WHERE league IN ('SP1', 'D1') AND referee IS NULL AND kickoff_utc > ? "
+    # 1) Árbitro designado para partidos de LaLiga en las próximas 36 h
+    soon = con.execute("SELECT * FROM matches WHERE league='SP1' AND referee IS NULL AND kickoff_utc > ? "
                        "AND kickoff_utc < ?", (now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                                                (now + dt.timedelta(hours=36)).strftime("%Y-%m-%dT%H:%M:%SZ"))
                        ).fetchall()

@@ -17,17 +17,18 @@ OVERRIDES_DIR = ROOT / "overrides"
 
 # Versión del modelo: se sube SOLO cuando cambia cómo se calcula un pronóstico, y cada cambio se anota en
 # data/changelog.json con su motivo y su efecto en el backtest.
-MODEL_VERSION = "1.4.1"
+MODEL_VERSION = "1.5"
 CHANGELOG_PATH = DATA_DIR / "changelog.json"
 BACKTEST_HISTORY_PATH = DATA_DIR / "backtest_history.json"
 
 # Ligas con pronóstico propio. Clave = código de división de football-data.co.uk
-# past_referees: temporadas anteriores cuyo árbitro se lee de football-data.org (el CSV no lo trae)
+# referee: False si el árbitro no entra en las tarjetas (en la Bundesliga no mejora el pronóstico y la federación
+# alemana no permite leer sus designaciones con programas)
 LEAGUES = {
     "SP1": {"name": "LaLiga", "fdorg": "PD", "flag": "🇪🇸", "tz": "Europe/Madrid"},
     "E0": {"name": "Premier League", "fdorg": "PL", "flag": "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "tz": "Europe/London"},
     "D1": {"name": "Bundesliga", "fdorg": "BL1", "flag": "🇩🇪", "tz": "Europe/Berlin",
-           "past_referees": 2},
+           "referee": False},
 }
 EUROPE_COMPS = ["CL"]
 

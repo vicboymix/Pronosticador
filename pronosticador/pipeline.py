@@ -55,17 +55,13 @@ def history(league: str, download: bool = True) -> pd.DataFrame:
                                                  on=["season", "home", "away"], how="left", suffixes=("", "_hl"))
         h["hxg"] = h["hxg"].fillna(pd.Series(mm["hxg"].values, index=h.index))
         h["axg"] = h["axg"].fillna(pd.Series(mm["axg"].values, index=h.index))
+    if not config.LEAGUES[league].get("referee", True):
+        h["ref_key"] = None
+        return h
     with db.connect() as con:
         rows = con.execute("SELECT season, home, away, referee FROM matches WHERE league=? AND referee IS NOT NULL",
                            (league,)).fetchall()
     stored = {(r["season"], r["home"], r["away"]): names.referee_key(r["referee"], league) for r in rows}
-    past = config.LEAGUES[league].get("past_referees", 0)
-    if past:
-        cur, known = config.season_start_year(dt.date.today()), set(h["home"]) | set(h["away"])
-        for r in fdorg.past_referees(league, config.LEAGUES[league]["fdorg"], [cur - k for k in range(1, past + 1)]):
-            k = (r["season"], names.canonical_team(r["home"], r["home_short"], known),
-                 names.canonical_team(r["away"], r["away_short"], known))
-            stored.setdefault(k, names.referee_key(r["referee"], league))
     if stored:
         keys = list(zip(h["season"], h["home"], h["away"]))
         h["ref_key"] = [rk if rk else stored.get(k) for rk, k in zip(h["ref_key"], keys)]
@@ -423,6 +419,8 @@ def predict() -> dict:
                 fa = round(fpl.attack_factor(aa), 3) if abs_rows else 1.0
                 th, ta = fatigue(ctx.get("rest_home")), fatigue(ctx.get("rest_away"))
                 pay = lm.forecast(m["home"], m["away"], ref, calib_all.get(league), fh * th, fa * ta)
+                if not config.LEAGUES[league].get("referee", True):
+                    pay["confidence"]["cards_note"] = "En esta liga el árbitro no se tiene en cuenta: no mejora el pronóstico"
                 if abs_rows:
                     key = lambda r: -r["share"]
                     pay["absences"] = {"home": sorted(ah, key=key), "away": sorted(aa, key=key),
@@ -854,9 +852,9 @@ def build_site(status: dict | None = None) -> None:
 
 
 # Cuánto antes del inicio debería estar ya el árbitro: la RFEF publica las designaciones el jueves o el
-# viernes y el DFB antes de la jornada; premierleague.com solo lo da ~1 h antes, así que en la Premier solo se avisa
+# viernes; premierleague.com solo lo da ~1 h antes, así que en la Premier solo se avisa
 # en la última pasada.
-REF_ALERT_MIN = {"SP1": 24 * 60, "E0": 30, "D1": 24 * 60}
+REF_ALERT_MIN = {"SP1": 24 * 60, "E0": 30}
 STALE_HISTORY_DAYS = 10
 
 
@@ -872,7 +870,7 @@ def alerts(con, now: dt.datetime, upd: dict) -> list[dict]:
         for r in rows:
             out.append({"level": "warn", "kind": "referee", "league": lg, "kickoff": r["kickoff_utc"],
                         "text": f"Falta el árbitro del {r['home']} - {r['away']} ({names_[lg]})."})
-    src = {"SP1": "la RFEF", "E0": "premierleague.com", "D1": "la federación alemana (DFB)"}
+    src = {"SP1": "la RFEF", "E0": "premierleague.com"}
     for lg, v in (upd.get("referees") or {}).items():
         if isinstance(v, str) and v.startswith("error"):
             out.append({"level": "error", "kind": "source", "league": lg,

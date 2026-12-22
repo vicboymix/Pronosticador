@@ -1,6 +1,22 @@
 [
  {
   "date": "2026-12-22",
+  "version": "1.5",
+  "type": "cambio",
+  "what": "Los córners se calculan también con los remates (60 % córners, 40 % remates) y las tarjetas, también con las faltas (80 % tarjetas, 20 % faltas). La Bundesliga deja de usar el árbitro y ya no se lee la página de la federación alemana.",
+  "why": "Son datos que ya se descargaban y no se usaban. El árbitro no mejora las tarjetas de la Bundesliga en cuatro temporadas (la mejora anotada antes era solo de 2025-26) y la federación alemana no permite leer sus páginas con programas.",
+  "effect": "Backtest de 3.656 partidos (2023-24 a 2026-27) sin mirar el futuro. Brier de más de 9,5 córners: LaLiga 0,2443 → 0,2433, Premier 0,2451 → 0,2422, Bundesliga 0,2501 → 0,2482. Brier de más de 4,5 tarjetas: LaLiga 0,2458 → 0,2445, Premier 0,2420 → 0,2414, Bundesliga 0,2328 → 0,2314. 1X2 y goles no cambian."
+ },
+ {
+  "date": "2026-12-22",
+  "version": null,
+  "type": "comprobado",
+  "what": "Efecto del árbitro en las tarjetas, liga por liga.",
+  "why": "Saber en qué ligas merece la pena buscar la designación antes del partido.",
+  "effect": "Con árbitros conocidos, el Brier medio de las líneas mejora un 2,0 % en LaLiga y un 3,0 % en Serie A. En Premier, Bundesliga y Ligue 1 no mejora. En Portugal hay pocos datos (209 partidos)."
+ },
+ {
+  "date": "2026-12-22",
   "version": "1.4.1",
   "type": "cambio",
   "what": "Se añade la Bundesliga con los mismos mercados que LaLiga: 1X2, goles, córners, tarjetas, remates y 1ª parte. El árbitro designado se lee de la federación alemana (DFB) y el historial de árbitros, de football-data.org. Sin bajas.",
