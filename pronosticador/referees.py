@@ -37,7 +37,7 @@ RFEF = "https://rfef.es"
 RFEF_LIST = RFEF + "/es/noticias/arbitros/designaciones"
 PL_API = "https://footballapi.pulselive.com/football"
 PL_HEADERS = {**UA, "Origin": "https://www.premierleague.com"}
-PL_RETRY_WAITS = (5, 15, 30)   # segundos; su API rechaza de vez en cuando una consulta válida (401) y luego responde
+PL_RETRY_WAITS = (5, 15, 30)   # segundos, ante cortes de red o errores del servidor
 
 
 # ---------------------------------------------------------------- LaLiga (RFEF)
@@ -142,14 +142,18 @@ def sync_rfef(con, now: dt.datetime) -> int:
 # ---------------------------------------------------------------- Premier (premierleague.com)
 
 def _pl_get(path: str, params: dict | None = None) -> dict:
-    """JSON de la API de la Premier; si falla, reintenta tras cada espera de PL_RETRY_WAITS."""
+    """JSON de la API de la Premier; si falla la red o el servidor, reintenta tras cada espera de PL_RETRY_WAITS.
+
+    Un 4xx no se reintenta: la API responde 401 casi siempre que GitHub ejecuta la pasada en una máquina de
+    Amazon (regiones us-east-1, us-west-2), y repetir desde la misma no sirve. La pasada siguiente suele tocar en otra.
+    """
     for wait in (*PL_RETRY_WAITS, None):
         try:
             r = requests.get(f"{PL_API}/{path}", headers=PL_HEADERS, timeout=30, params=params)
             r.raise_for_status()
             return r.json()
         except requests.RequestException as e:
-            if wait is None:
+            if wait is None or (e.response is not None and e.response.status_code < 500):
                 raise
             log.info("Premier: %s; se reintenta en %s s", e, wait)
             time.sleep(wait)
