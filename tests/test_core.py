@@ -243,15 +243,21 @@ def test_premier_retries(monkeypatch):
         r = requests.Response()
         r.status_code, r._content = code, b'{"content": [{"id": 1}]}'
         return r
-    waits, codes = [], [401, 503, 200]
+    waits, codes = [], [502, 503, 200]
     monkeypatch.setattr(referees.time, "sleep", waits.append)
     monkeypatch.setattr(referees.requests, "get", lambda *a, **k: resp(codes.pop(0)))
     assert referees._pl_upcoming() == [{"id": 1}]
     assert waits == [5, 15]
-    codes[:] = [401] * 4
+    codes[:] = [503] * 4
     with pytest.raises(requests.HTTPError):
         referees._pl_upcoming()
     assert codes == []
+    # un 401 es un rechazo a la máquina: no se insiste
+    waits.clear()
+    codes[:] = [401, 200]
+    with pytest.raises(requests.HTTPError):
+        referees._pl_upcoming()
+    assert codes == [200] and waits == []
 
 
 def test_previas_plan(monkeypatch):
