@@ -211,7 +211,7 @@ def test_alerts(tmp_path):
             con.execute("INSERT INTO matches(match_key, league, season, kickoff_utc, home, away, status, referee) "
                         "VALUES (?,?,2026,?,?,?, 'TIMED', ?)", (key, lg, iso(now + dt.timedelta(minutes=mins)),
                                                                  key + "1", key + "2", ref))
-        upd = {"fdorg": True, "referees": {"SP1": 0, "E0": "error: 403"},
+        upd = {"fdorg": True, "referees": {"SP1": 0, "E0": "error: 403"}, "referee_fails": {"E0": 2},
                "leagues": {"SP1": {"source": "football-data.org", "last_history_date": "2026-12-01"},
                            "E0": {"source": "football-data.co.uk/fixtures", "last_history_date": "2026-12-19"}}}
         al = pipeline.alerts(con, now, upd)
@@ -219,6 +219,39 @@ def test_alerts(tmp_path):
     assert refs == ["a1 - a2", "c1 - c2"]
     srcs = " ".join(a["text"] for a in al if a["kind"] == "source")
     assert "premierleague.com" in srcs and "respaldo" in srcs and "19 días" in srcs
+
+
+def test_referee_fails_alert_only_when_repeated(tmp_path):
+    from pronosticador import pipeline
+    now = dt.datetime(2026, 12, 20, 12, 0, tzinfo=dt.timezone.utc)
+    prev, seen = {}, []
+    with db.connect(tmp_path / "a.sqlite") as con:
+        for e0 in ("error: 401", "error: 401", 0, "error: 401"):
+            upd = {"referees": {"SP1": 0, "E0": e0}}
+            upd["referee_fails"] = pipeline.referee_fails(upd, prev)
+            seen.append(len(pipeline.alerts(con, now, upd)))
+            prev = upd
+    assert seen == [0, 1, 0, 0]
+
+
+def test_premier_retries(monkeypatch):
+    import pytest
+    import requests
+    from pronosticador import referees
+
+    def resp(code):
+        r = requests.Response()
+        r.status_code, r._content = code, b'{"content": [{"id": 1}]}'
+        return r
+    waits, codes = [], [401, 503, 200]
+    monkeypatch.setattr(referees.time, "sleep", waits.append)
+    monkeypatch.setattr(referees.requests, "get", lambda *a, **k: resp(codes.pop(0)))
+    assert referees._pl_upcoming() == [{"id": 1}]
+    assert waits == [5, 15]
+    codes[:] = [401] * 4
+    with pytest.raises(requests.HTTPError):
+        referees._pl_upcoming()
+    assert codes == []
 
 
 def test_previas_plan(monkeypatch):

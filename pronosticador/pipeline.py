@@ -845,6 +845,7 @@ def build_site(status: dict | None = None) -> None:
     st.update({"last_run": _iso(now), "model_version": config.MODEL_VERSION,
                "fdorg_key": bool(config.FDORG_TOKEN)})
     if status:
+        status["referee_fails"] = referee_fails(status, st.get("update") or {})
         st["update"] = status
     with db.connect() as con:
         st["alerts"] = alerts(con, now, st.get("update") or {})
@@ -856,6 +857,16 @@ def build_site(status: dict | None = None) -> None:
 # en la última pasada.
 REF_ALERT_MIN = {"SP1": 24 * 60, "E0": 30}
 STALE_HISTORY_DAYS = 10
+# Pasadas seguidas sin poder leer los árbitros de una liga para avisar: un fallo suelto se arregla solo en
+# la siguiente, y si falta el árbitro de un partido inminente ya avisa REF_ALERT_MIN.
+REF_FAILS_ALERT = 2
+
+
+def referee_fails(upd: dict, prev: dict) -> dict[str, int]:
+    """Pasadas seguidas con error al leer los árbitros, por liga (prev: estado de la pasada anterior)."""
+    before = prev.get("referee_fails") or {}
+    return {lg: before.get(lg, 0) + 1 for lg, v in (upd.get("referees") or {}).items()
+            if isinstance(v, str) and v.startswith("error")}
 
 
 def alerts(con, now: dt.datetime, upd: dict) -> list[dict]:
@@ -871,8 +882,8 @@ def alerts(con, now: dt.datetime, upd: dict) -> list[dict]:
             out.append({"level": "warn", "kind": "referee", "league": lg, "kickoff": r["kickoff_utc"],
                         "text": f"Falta el árbitro del {r['home']} - {r['away']} ({names_[lg]})."})
     src = {"SP1": "la RFEF", "E0": "premierleague.com"}
-    for lg, v in (upd.get("referees") or {}).items():
-        if isinstance(v, str) and v.startswith("error"):
+    for lg, fails in (upd.get("referee_fails") or {}).items():
+        if fails >= REF_FAILS_ALERT:
             out.append({"level": "error", "kind": "source", "league": lg,
                         "text": f"No se pudieron leer los árbitros de {names_.get(lg, lg)} desde {src.get(lg, lg)}."})
     for lg, v in (upd.get("leagues") or {}).items():
