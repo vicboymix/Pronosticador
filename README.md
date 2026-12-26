@@ -20,7 +20,7 @@ publica la web (carpeta `docs/`).
 
 - `Pronósticos` (cada 3 h): actualiza datos, evalúa partidos jugados, reajusta modelos y guarda pronósticos nuevos.
 - `Pasadas previas`: un job espera y lanza `Pronósticos` 40 y 15 min antes de cada partido, para que el último pronóstico guardado tenga árbitro y datos al día. Al acabar su ventana (~5,7 h) se relanza solo, así que no depende de que GitHub cumpla la programación (que a menudo se salta); la programación cada 3 h queda de respaldo.
-- Avisos en la web: si falta un árbitro que ya debería estar (LaLiga a menos de 24 h; Premier a menos de 30 min, porque lo publica ~1 h antes), si falla una fuente o si los datos llevan muchas horas sin actualizarse.
+- Avisos en la web: si falta un árbitro que ya debería estar (LaLiga a menos de 24 h; Premier a menos de 30 min, porque lo publica ~1 h antes), si falla una fuente (la de árbitros, solo si falla dos pasadas seguidas) o si los datos llevan muchas horas sin actualizarse.
 - `Backtest y recalibración` (lunes): backtest de las últimas temporadas y recalibración. Lanzándolo a mano con
   `tune` reajusta también los hiperparámetros.
 

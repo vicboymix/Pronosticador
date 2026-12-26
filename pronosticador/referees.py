@@ -18,6 +18,7 @@ import io
 import json
 import logging
 import re
+import time
 from collections import Counter
 from zoneinfo import ZoneInfo
 
@@ -36,6 +37,7 @@ RFEF = "https://rfef.es"
 RFEF_LIST = RFEF + "/es/noticias/arbitros/designaciones"
 PL_API = "https://footballapi.pulselive.com/football"
 PL_HEADERS = {**UA, "Origin": "https://www.premierleague.com"}
+PL_RETRY_WAITS = (5, 15, 30)   # segundos; su API rechaza de vez en cuando una consulta válida (401) y luego responde
 
 
 # ---------------------------------------------------------------- LaLiga (RFEF)
@@ -139,17 +141,27 @@ def sync_rfef(con, now: dt.datetime) -> int:
 
 # ---------------------------------------------------------------- Premier (premierleague.com)
 
+def _pl_get(path: str, params: dict | None = None) -> dict:
+    """JSON de la API de la Premier; si falla, reintenta tras cada espera de PL_RETRY_WAITS."""
+    for wait in (*PL_RETRY_WAITS, None):
+        try:
+            r = requests.get(f"{PL_API}/{path}", headers=PL_HEADERS, timeout=30, params=params)
+            r.raise_for_status()
+            return r.json()
+        except requests.RequestException as e:
+            if wait is None:
+                raise
+            log.info("Premier: %s; se reintenta en %s s", e, wait)
+            time.sleep(wait)
+
+
 def _pl_upcoming() -> list[dict]:
-    r = requests.get(f"{PL_API}/fixtures", headers=PL_HEADERS, timeout=30,
-                     params={"comps": 1, "page": 0, "pageSize": 40, "sort": "asc", "statuses": "U,L"})
-    r.raise_for_status()
-    return r.json().get("content", [])
+    return _pl_get("fixtures", {"comps": 1, "page": 0, "pageSize": 40, "sort": "asc", "statuses": "U,L"}
+                   ).get("content", [])
 
 
 def _pl_referee(fid) -> str | None:
-    r = requests.get(f"{PL_API}/fixtures/{int(fid)}", headers=PL_HEADERS, timeout=30)
-    r.raise_for_status()
-    for o in r.json().get("matchOfficials") or []:
+    for o in _pl_get(f"fixtures/{int(fid)}").get("matchOfficials") or []:
         if o.get("role") == "MAIN":
             return ((o.get("name") or {}).get("display") or "").strip() or None
     return None
