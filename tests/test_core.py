@@ -405,6 +405,32 @@ def test_italian_surname_to_full_name():
     assert f("MAZZONI", known) == "Mazzoni"
 
 
+def test_highlightly_keeps_quota_for_referees(tmp_path, monkeypatch):
+    from pronosticador import highlightly as hl
+    monkeypatch.setattr(hl, "DIR", tmp_path / "hl")
+    monkeypatch.setattr(hl, "key", lambda: "k")
+    asked = []
+    monkeypatch.setattr(hl, "_get", lambda path, b, **p: asked.append(p.get("leagueName")))
+
+    class Noon(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2027, 1, 3, 1, 0, tzinfo=tz)
+    monkeypatch.setattr(hl.dt, "datetime", Noon)
+    with db.connect(tmp_path / "t.db") as con:
+        for i, (h, k, st) in enumerate((("Roma", "2027-01-03T19:45:00Z", "TIMED"),
+                                        ("Milan", "2026-12-20T19:45:00Z", "FINISHED"))):
+            con.execute("INSERT INTO matches (match_key, league, season, home, away, kickoff_utc, status) "
+                        "VALUES (?,'I1',2026,?,'Lazio',?,?)", (str(i), h, k, st))
+        b = hl.Budget()
+        b.used_today = hl.DAILY_CAP - hl.RESERVE_PER_MATCH
+        hl.sync(con, b)
+        assert asked == []                              # el historial no toca lo reservado
+        con.execute("UPDATE matches SET referee='X' WHERE match_key='0'")
+        hl.sync(con, b)
+        assert asked == ["Serie A"]
+
+
 def test_italian_referee_from_highlightly(tmp_path, monkeypatch):
     from pronosticador import config, fdorg, highlightly as hl
     monkeypatch.setattr(hl, "DIR", tmp_path / "hl")

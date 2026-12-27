@@ -21,6 +21,8 @@ BASE = "https://soccer.highlightly.net"
 LEAGUES = {"SP1": "La Liga", "E0": "Premier League", "D1": "Bundesliga", "I1": "Serie A", "CL": "UEFA Champions League"}
 COUNTRY = {"I1": "IT"}   # hay varias "Serie A" (Brasil, Ecuador...): sin el país se mezclan
 DAILY_CAP = 90           # deja margen sobre las 100 diarias
+RESERVE_PER_MATCH = 7    # veces que se puede preguntar por el árbitro de un partido el mismo día
+RESERVE_MAX = 60
 PER_RUN_CAP = 30         # se reparte entre las 8 ejecuciones del día
 DIR = config.RAW_DIR / "highlightly"
 STATS = {
@@ -42,9 +44,10 @@ class Budget:
         self.used_today = data.get(today, 0)
         self.today = today
         self.used_run = 0
+        self.reserve = 0     # consultas de hoy guardadas para los árbitros que aún faltan
 
     def ok(self) -> bool:
-        return self.used_today < DAILY_CAP and self.used_run < PER_RUN_CAP
+        return self.used_today < DAILY_CAP - self.reserve and self.used_run < PER_RUN_CAP
 
     def spend(self):
         self.used_today += 1
@@ -213,6 +216,12 @@ def sync(con, budget: Budget | None = None) -> dict:
             con.execute("UPDATE matches SET referee=?, referee_source='highlightly' WHERE match_key=?",
                         (ref, m["match_key"]))
             stats["referees"] += 1
+
+    # Lo que sigue es historial y puede esperar: se deja cupo para los partidos de hoy que aún no tienen árbitro
+    left = con.execute("SELECT COUNT(*) FROM matches WHERE league IN ('SP1','I1') AND referee IS NULL "
+                       "AND kickoff_utc > ? AND kickoff_utc <= ?",
+                       (now.strftime("%Y-%m-%dT%H:%M:%SZ"), now.strftime("%Y-%m-%dT23:59:59Z"))).fetchone()[0]
+    budget.reserve = min(RESERVE_MAX, RESERVE_PER_MATCH * left)
 
     def finished(lg):
         """Partidos terminados sin detalle, de más reciente a más antiguo."""
