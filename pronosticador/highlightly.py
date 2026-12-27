@@ -18,7 +18,8 @@ from . import config, names
 
 log = logging.getLogger(__name__)
 BASE = "https://soccer.highlightly.net"
-LEAGUES = {"SP1": "La Liga", "E0": "Premier League", "D1": "Bundesliga", "CL": "UEFA Champions League"}
+LEAGUES = {"SP1": "La Liga", "E0": "Premier League", "D1": "Bundesliga", "I1": "Serie A", "CL": "UEFA Champions League"}
+COUNTRY = {"I1": "IT"}   # hay varias "Serie A" (Brasil, Ecuador...): sin el país se mezclan
 DAILY_CAP = 90           # deja margen sobre las 100 diarias
 PER_RUN_CAP = 30         # se reparte entre las 8 ejecuciones del día
 DIR = config.RAW_DIR / "highlightly"
@@ -83,7 +84,8 @@ def match_list(comp: str, date: str, budget: Budget, refresh: bool = False) -> l
     if p.exists() and not refresh:
         return json.loads(p.read_text())
     d = dt.date.fromisoformat(date)
-    data = _get("/matches", budget, leagueName=LEAGUES[comp], date=date, season=config.season_start_year(d))
+    data = _get("/matches", budget, leagueName=LEAGUES[comp], date=date, season=config.season_start_year(d),
+                **({"countryCode": COUNTRY[comp]} if comp in COUNTRY else {}))
     if data is None:
         return json.loads(p.read_text()) if p.exists() else []
     items = [{"id": m["id"], "date": m.get("date"), "home": m["homeTeam"]["name"], "away": m["awayTeam"]["name"],
@@ -135,7 +137,7 @@ def referee_name(raw: str | None) -> str | None:
 def sync(con, budget: Budget | None = None) -> dict:
     """Descarga lo pendiente respetando el límite: primero árbitros de próximos partidos de LaLiga
     (respaldo de la fuente oficial), luego partidos terminados de LaLiga y Premier (del más reciente
-    hacia atrás en la temporada), Champions y, con lo que sobre, Bundesliga."""
+    hacia atrás en la temporada), Champions y, con lo que sobre, Bundesliga y Serie A."""
     if not key():
         return {"enabled": False}
     budget = budget or Budget()
@@ -224,8 +226,9 @@ def sync(con, budget: Budget | None = None) -> dict:
                 if match_detail(it["id"], budget):
                     stats["details"] += 1
 
-    # 4) Bundesliga
+    # 4) Bundesliga y Serie A
     finished("D1")
+    finished("I1")
     stats["requests_today"] = budget.used_today
     return stats
 

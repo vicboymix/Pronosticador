@@ -5,7 +5,7 @@
 3. Recalibración fuera de muestra.
 4. Fuentes de la temporada actual: calendario, árbitros, nombres de equipos, ESPN y Highlightly (pocas peticiones).
 
-Uso: python -m pronosticador liga   (LIGA=D1 por defecto)
+Uso: python -m pronosticador liga   (LIGA=I1 por defecto)
 """
 from __future__ import annotations
 
@@ -14,19 +14,21 @@ import json
 import logging
 import math
 import os
+import time
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 import pandas as pd
 
-from . import config, espn_stats, fdcouk, fdorg, highlightly, names
+from . import config, espn_stats, fdcouk, fdorg, highlightly, names, referees
 from .evaluation import fit_calibration, match_metrics, outcome_1x2, result_dict, summarize, walk_forward
 from .forecast import load_params, prepare
 
 log = logging.getLogger(__name__)
 CANDIDATES = {
     "D1": {"fdorg": "BL1", "espn": "ger.1", "hl": "Bundesliga", "country": "DE"},
+    "I1": {"fdorg": "SA", "espn": "ita.1", "hl": "Serie A", "country": "IT"},
 }
 HL_CALLS = 8     # máximo de peticiones a Highlightly del estudio
 
@@ -131,8 +133,41 @@ def sources(lg: str, known: set[str]) -> dict:
     return out
 
 
+def napoli() -> None:
+    """Árbitros de Il Napoli Online de toda la temporada frente a los que pitaron según football-data.org."""
+    now = dt.datetime.now(dt.timezone.utc)
+    cur = config.season_start_year(now.date())
+    known = set(fdcouk.load_history("I1").query("season == @cur")["home"])
+    real, past = {}, [r["referee"] for r in fdorg.past_referees("I1", "SA", [cur - 1, cur - 2, cur - 3])]
+    for m in fdorg.competition_matches("SA"):
+        if m["status"] == "FINISHED" and m["referee"]:
+            real[names.canonical_team(m["home_name"], m["home_short"], known),
+                 names.canonical_team(m["away_name"], m["away_short"], known)] = (m["utc"], m["referee"])
+    urls = referees.napoli_articles(now, days=170, maps=25)
+    same = read = matched = 0
+    for u in urls:
+        time.sleep(1)
+        day = "-".join(u.split("/")[3:6])
+        # solo lo que se sabía al publicarse el artículo
+        hist = past + [ref for utc, ref in real.values() if utc[:10] < day]
+        art, bad = referees.parse_napoli(referees._nap_get(u), known), []
+        read += len(art["matches"])
+        for d in art["matches"]:
+            got = referees.referee_from_surname(d["referee"], hist)
+            r = real.get((d["home"], d["away"]))
+            if r:
+                matched += 1
+                ok = names.referee_key(got, "I1") == names.referee_key(r[1], "I1")
+                same += ok
+                if not ok:
+                    bad.append([d["home"], d["away"], d["referee"], got, r[1]])
+        print("NAPOLI", day, art["author"], len(art["matches"]), json.dumps(bad, ensure_ascii=False))
+    print("NAPOLI TOTAL", {"articulos": len(urls), "leidos": read, "con_arbitro_final": matched, "iguales": same,
+                           "terminados_con_arbitro": len(real)})
+
+
 def run() -> None:
-    lg = os.environ.get("LIGA") or "D1"
+    lg = os.environ.get("LIGA") or "I1"
     if lg not in CANDIDATES:
         raise SystemExit(f"Liga no preparada para el estudio: {lg}")
     if os.environ.get("MEJORAS_PARTS") == "ensayo":
@@ -148,6 +183,9 @@ def run() -> None:
         ms = [m for m in up["matches"] if m["league"] == lg]
         print("ENSAYO partidos", len(ms), "avisos", json.loads((config.SITE_DATA_DIR / "status.json").read_text())["alerts"])
         print("ENSAYO json", json.dumps(ms[:3], ensure_ascii=False))
+        return
+    if os.environ.get("MEJORAS_PARTS") == "napoli":
+        napoli()
         return
     if os.environ.get("MEJORAS_PARTS") == "tarjetas":
         # ¿mejora las tarjetas conocer el árbitro? Con el histórico completo de la app, con y sin él

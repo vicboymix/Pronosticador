@@ -78,6 +78,17 @@ ALIASES = {
     "borussia m gladbach": "M'gladbach", "monchengladbach": "M'gladbach", "gladbach": "M'gladbach",
     "bayern": "Bayern Munich", "leverkusen": "Leverkusen", "leipzig": "RB Leipzig", "dortmund": "Dortmund",
     "frankfurt": "Ein Frankfurt",
+    # Serie A (nombres de football-data.org, ESPN, Highlightly e Il Napoli Online)
+    "internazionale milano": "Inter", "inter": "Inter", "inter milan": "Inter", "roma": "Roma", "lazio": "Lazio",
+    "fiorentina": "Fiorentina", "acf fiorentina": "Fiorentina", "bologna": "Bologna", "torino": "Torino",
+    "udinese": "Udinese", "udinese calcio": "Udinese", "genoa": "Genoa", "genoa cfc": "Genoa",
+    "cagliari": "Cagliari", "cagliari calcio": "Cagliari", "parma": "Parma", "parma calcio": "Parma",
+    "lecce": "Lecce", "us lecce": "Lecce", "sassuolo": "Sassuolo", "us sassuolo calcio": "Sassuolo",
+    "como": "Como", "monza": "Monza", "ac monza": "Monza", "venezia": "Venezia", "frosinone": "Frosinone",
+    "frosinone calcio": "Frosinone", "hellas verona": "Verona", "verona": "Verona", "empoli": "Empoli",
+    "salernitana": "Salernitana", "us salernitana": "Salernitana", "spezia": "Spezia", "spezia calcio": "Spezia",
+    "sampdoria": "Sampdoria", "uc sampdoria": "Sampdoria", "cremonese": "Cremonese", "us cremonese": "Cremonese",
+    "pisa": "Pisa", "ac pisa": "Pisa", "palermo": "Palermo", "benevento": "Benevento", "crotone": "Crotone",
     # Premier
     "atletico madrid": "Ath Madrid", "real betis": "Betis", "athletic club": "Ath Bilbao", "atletico madrid": "Ath Madrid", "celta vigo": "Celta",
     "sd huesca": "Huesca", "deportivo alaves": "Alaves", "real valladolid": "Valladolid",

@@ -62,6 +62,13 @@ def history(league: str, download: bool = True) -> pd.DataFrame:
         rows = con.execute("SELECT season, home, away, referee FROM matches WHERE league=? AND referee IS NOT NULL",
                            (league,)).fetchall()
     stored = {(r["season"], r["home"], r["away"]): names.referee_key(r["referee"], league) for r in rows}
+    past = config.LEAGUES[league].get("past_referees", 0)
+    if past:
+        cur, known = config.season_start_year(dt.date.today()), set(h["home"]) | set(h["away"])
+        for r in fdorg.past_referees(league, config.LEAGUES[league]["fdorg"], [cur - k for k in range(1, past + 1)]):
+            k = (r["season"], names.canonical_team(r["home"], r["home_short"], known),
+                 names.canonical_team(r["away"], r["away_short"], known))
+            stored.setdefault(k, names.referee_key(r["referee"], league))
     if stored:
         keys = list(zip(h["season"], h["home"], h["away"]))
         h["ref_key"] = [rk if rk else stored.get(k) for rk, k in zip(h["ref_key"], keys)]
@@ -746,7 +753,10 @@ def build_site(status: dict | None = None) -> None:
                               (m["match_key"],)).fetchone()
             upcoming.append({"checked_at": chk[0] if chk else None,"key": m["match_key"], "league": m["league"], "kickoff": m["kickoff_utc"],
                              "matchday": m["matchday"], "home": m["home"], "away": m["away"],
-                             "referee": m["referee"], "versions": n_versions,
+                             "referee": m["referee"],
+                             "referee_credit": json.loads(m["referee_credit"])
+                             if m["referee_credit"] and m["referee_source"] == referees.NAPOLI_SOURCE else None,
+                             "versions": n_versions,
                              "frozen_at": p["created_at"], "prediction": _round_tree(pay),
                              "odds": _round_tree([_odds_out(v) for v in match_value(con, m, pay, blends)])
                              if config.VALUE_ENABLED else []})
@@ -854,8 +864,8 @@ def build_site(status: dict | None = None) -> None:
 
 # Cuánto antes del inicio debería estar ya el árbitro: la RFEF publica las designaciones el jueves o el
 # viernes; premierleague.com solo lo da ~1 h antes, así que en la Premier solo se avisa
-# en la última pasada.
-REF_ALERT_MIN = {"SP1": 24 * 60, "E0": 30}
+# en la última pasada. Los de la Serie A salen entre 1 y 3 días antes del primer partido.
+REF_ALERT_MIN = {"SP1": 24 * 60, "E0": 30, "I1": 20 * 60}
 STALE_HISTORY_DAYS = 10
 # Pasadas seguidas sin poder leer los árbitros de una liga para avisar: un fallo suelto se arregla solo en
 # la siguiente, y si falta el árbitro de un partido inminente ya avisa REF_ALERT_MIN.
@@ -881,7 +891,7 @@ def alerts(con, now: dt.datetime, upd: dict) -> list[dict]:
         for r in rows:
             out.append({"level": "warn", "kind": "referee", "league": lg, "kickoff": r["kickoff_utc"],
                         "text": f"Falta el árbitro del {r['home']} - {r['away']} ({names_[lg]})."})
-    src = {"SP1": "la RFEF", "E0": "premierleague.com"}
+    src = {"SP1": "la RFEF", "E0": "premierleague.com", "I1": "Il Napoli Online"}
     for lg, fails in (upd.get("referee_fails") or {}).items():
         if fails >= REF_FAILS_ALERT:
             out.append({"level": "error", "kind": "source", "league": lg,
