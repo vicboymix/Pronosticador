@@ -23,6 +23,7 @@ BACKTEST_HISTORY_PATH = DATA_DIR / "backtest_history.json"
 
 # Ligas con pronóstico propio. Clave = código de división de football-data.co.uk
 # past_referees: temporadas anteriores cuyo árbitro se lee de football-data.org (el CSV no lo trae)
+# beta: la web pone "beta" junto al nombre hasta ver cómo va en directo
 # referee: False si el árbitro no entra en las tarjetas (en la Bundesliga no mejora el pronóstico y la federación
 # alemana no permite leer sus designaciones con programas)
 LEAGUES = {
@@ -30,7 +31,8 @@ LEAGUES = {
     "E0": {"name": "Premier League", "fdorg": "PL", "flag": "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "tz": "Europe/London"},
     "D1": {"name": "Bundesliga", "fdorg": "BL1", "flag": "🇩🇪", "tz": "Europe/Berlin",
            "referee": False},
-    "I1": {"name": "Serie A", "fdorg": "SA", "flag": "🇮🇹", "tz": "Europe/Rome", "past_referees": 3},
+    "I1": {"name": "Serie A", "fdorg": "SA", "flag": "🇮🇹", "tz": "Europe/Rome", "past_referees": 3,
+           "beta": True},
 }
 EUROPE_COMPS = ["CL"]
 

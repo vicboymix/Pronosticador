@@ -882,7 +882,7 @@ def build_site(status: dict | None = None) -> None:
     p = config.DATA_DIR / "backtest_summary.json"
     if p.exists():
         bt = json.loads(p.read_text())
-    leagues = {k: {"name": v["name"], "flag": v["flag"]} for k, v in {**config.LEAGUES, **config.CUPS}.items()}
+    leagues = {k: {"name": v["name"] + (" (beta)" if v.get("beta") else ""), "flag": v["flag"]} for k, v in {**config.LEAGUES, **config.CUPS}.items()}
     _dump("upcoming.json", {"generated_at": _iso(now), "leagues": leagues, "matches": upcoming,
                             **({"value": value_day, "value_rules": {"min_edge": value.MIN_EDGE, "min_prob": value.MIN_PROB,
                                                                     "max_price": value.MAX_PRICE}} if config.VALUE_ENABLED else {})})
