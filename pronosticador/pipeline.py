@@ -111,7 +111,13 @@ def update() -> dict:
     ref_ovr = _load_referee_overrides()
     with db.connect() as con:
         for league, meta in config.LEAGUES.items():
-            h = history(league)
+            try:
+                h = history(league)
+            except Exception as e:  # noqa: BLE001
+                # sin histórico no se puede tocar esta liga, pero las demás siguen
+                log.exception("%s: sin histórico", league)
+                status["leagues"][league] = {"error": str(e)[:200]}
+                continue
             known = set(h["home"]) | set(h["away"])
             n_up = 0
             got_fdorg = False
@@ -156,11 +162,14 @@ def update() -> dict:
                 log.warning("ESPN %s: %s", league, e)
                 provisional = {}
             n_out = _update_outcomes(con, league, h, now, provisional)
-            status["leagues"][league] = {"matches_upserted": n_up, "outcomes": n_out, "absences": n_abs,
+            teams = {r[0] for r in con.execute("SELECT home FROM matches WHERE league=? AND kickoff_utc > ?", (league, now))}
+            status["leagues"][league] = {"unknown_teams": sorted(teams - known), "matches_upserted": n_up, "outcomes": n_out, "absences": n_abs,
                                          "espn_provisional": len(provisional),
                                          "history_rows": int(len(h)),
                                          "last_history_date": str(h["date"].max()),
                                          "source": "football-data.org" if got_fdorg else "football-data.co.uk/fixtures"}
+        if all("error" in v for v in status["leagues"].values()):
+            raise RuntimeError("Ninguna liga tiene histórico: no se puede actualizar")
         if config.FDORG_TOKEN:
             cl = []
             for comp in config.EUROPE_COMPS:
@@ -208,7 +217,13 @@ _DOM: dict[str, pd.DataFrame] = {}
 
 def domestic_hists() -> dict[str, pd.DataFrame]:
     if not _DOM:
-        _DOM.update(champions.domestic_histories({lg: history(lg, download=False) for lg in config.LEAGUES}))
+        base = {}
+        for lg in config.LEAGUES:
+            try:
+                base[lg] = history(lg, download=False)
+            except Exception as e:  # noqa: BLE001
+                log.warning("%s: sin histórico para la Champions: %s", lg, e)
+        _DOM.update(champions.domestic_histories(base))
     return _DOM
 
 
@@ -229,9 +244,8 @@ def _update_champions(con, cl: list[dict], now: str) -> dict:
         _, away = champions.team_of(con, m["away_id"], m["away_name"], m["away_short"], hists)
         kick = dt.datetime.fromisoformat(m["utc"].replace("Z", "+00:00"))
         season = config.season_start_year(kick.date())
-        _upsert_match(con, "CL", season, m["matchday"], m["utc"], home, away, m["home_id"], m["away_id"],
-                      m["status"], m["referee"], "football-data.org", m["hg"], m["ag"], now)
-        key = db.match_key("CL", season, home, away)
+        key = _upsert_match(con, "CL", season, m["matchday"], m["utc"], home, away, m["home_id"], m["away_id"],
+                            m["status"], m["referee"], "football-data.org", m["hg"], m["ag"], now, m["stage"])
         con.execute("UPDATE matches SET stage=? WHERE match_key=? AND stage IS NOT ?", (m["stage"], key, m["stage"]))
         n += 1
         if m["status"] in FINISHED and m["hg"] is not None:
@@ -259,8 +273,35 @@ def _update_champions(con, cl: list[dict], now: str) -> dict:
     return {"matches": n, "outcomes": n_out, "teams_without_league_data": unk}
 
 
-def _upsert_match(con, league, season, matchday, utc, home, away, hid, aid, status, referee, src, hg, ag, now):
+def _match_key(con, league, season, home, away, hid, aid, stage) -> str:
+    """Clave del partido, sin duplicarlo si un equipo pasa a llamarse de otra forma.
+
+    En las eliminatorias de la Champions puede repetirse un cruce de la liguilla con el mismo local: la fase
+    va en la clave para no mezclar los dos partidos. Si el partido ya estaba con otro nombre de equipo, se
+    conserva esa clave cuando tiene pronósticos (son inmutables) y, si no, se borra el duplicado."""
     key = db.match_key(league, season, home, away)
+    if stage and stage != "LEAGUE_STAGE":
+        key += f"-{stage}"
+    if not hid or not aid:
+        return key
+    twins = con.execute("SELECT match_key, EXISTS(SELECT 1 FROM predictions p WHERE p.match_key=m.match_key) AS used "
+                        "FROM matches m WHERE league=? AND season=? AND home_fd_id=? AND away_fd_id=? AND match_key!=? "
+                        "AND COALESCE(stage, '')=?", (league, season, hid, aid, key, stage or "")).fetchall()
+    for t in twins:
+        if t["used"]:
+            con.execute("UPDATE matches SET home=?, away=? WHERE match_key=?", (home, away, t["match_key"]))
+            con.execute("DELETE FROM matches WHERE match_key=? AND NOT EXISTS "
+                        "(SELECT 1 FROM predictions p WHERE p.match_key=matches.match_key)", (key,))
+            key = t["match_key"]
+        else:
+            for table in ("matches", "outcomes", "evaluations", "prediction_checks"):
+                con.execute(f"DELETE FROM {table} WHERE match_key=?", (t["match_key"],))
+    return key
+
+
+def _upsert_match(con, league, season, matchday, utc, home, away, hid, aid, status, referee, src, hg, ag, now,
+                  stage=None) -> str:
+    key = _match_key(con, league, season, home, away, hid, aid, stage)
     cur = con.execute("SELECT referee, referee_source FROM matches WHERE match_key=?", (key,)).fetchone()
     ref, ref_src = referee, (src if referee else None)
     if cur is not None and cur["referee_source"] == "manual" and not referee:
@@ -281,6 +322,7 @@ def _upsert_match(con, league, season, matchday, utc, home, away, hid, aid, stat
                    OR (excluded.ag IS NOT NULL AND matches.ag IS NOT excluded.ag)
                    OR (excluded.home_fd_id IS NOT NULL AND matches.home_fd_id IS NOT excluded.home_fd_id)""",
                 (key, league, season, matchday, utc, home, away, hid, aid, status, ref, ref_src, hg, ag, now))
+    return key
 
 
 def _fixtures_fallback(con, league, now) -> int:
@@ -402,8 +444,13 @@ def predict() -> dict:
     strength_models = {}
     with db.connect() as con:
         for league in config.LEAGUES:
-            h = history(league, download=False)
-            lm = LeagueModels(h, now.date())
+            try:
+                h = history(league, download=False)
+                lm = LeagueModels(h, now.date())
+            except Exception as e:  # noqa: BLE001
+                log.exception("%s: sin pronósticos nuevos", league)
+                out[league] = {"error": str(e)[:200]}
+                continue
             strength_models[league] = (lm, h)
             ups = con.execute("SELECT * FROM matches WHERE league=? AND kickoff_utc > ? AND kickoff_utc <= ? "
                               "AND (status IS NULL OR status NOT IN ('FINISHED','AWARDED','POSTPONED','CANCELLED',"
@@ -867,6 +914,7 @@ def build_site(status: dict | None = None) -> None:
 # en la última pasada. Los de la Serie A salen entre 1 y 3 días antes del primer partido.
 REF_ALERT_MIN = {"SP1": 24 * 60, "E0": 30, "I1": 20 * 60}
 STALE_HISTORY_DAYS = 10
+DUMP_ALERT_MB = 60
 # Pasadas seguidas sin poder leer los árbitros de una liga para avisar: un fallo suelto se arregla solo en
 # la siguiente, y si falta el árbitro de un partido inminente ya avisa REF_ALERT_MIN.
 REF_FAILS_ALERT = 2
@@ -897,6 +945,17 @@ def alerts(con, now: dt.datetime, upd: dict) -> list[dict]:
             out.append({"level": "error", "kind": "source", "league": lg,
                         "text": f"No se pudieron leer los árbitros de {names_.get(lg, lg)} desde {src.get(lg, lg)}."})
     for lg, v in (upd.get("leagues") or {}).items():
+        if v.get("error"):
+            out.append({"level": "error", "kind": "source", "league": lg,
+                        "text": f"No se pudo actualizar {names_.get(lg, lg)}: se muestran los últimos pronósticos guardados."})
+            continue
+        if v.get("unknown_teams"):
+            out.append({"level": "warn", "kind": "source", "league": lg,
+                        "text": f"Sin histórico en {names_.get(lg, lg)} para {', '.join(v['unknown_teams'])}: sus "
+                                "pronósticos usan valores medios."})
+        if lg == "E0" and "absences" in v and v["absences"] is None:
+            out.append({"level": "warn", "kind": "source", "league": lg,
+                        "text": "No se pudieron leer las bajas de la Premier: se usan las últimas conocidas."})
         if upd.get("fdorg") and v.get("source") != "football-data.org":
             out.append({"level": "error", "kind": "source", "league": lg,
                         "text": f"football-data.org no respondió para {names_.get(lg, lg)}: calendario y resultados "
@@ -914,6 +973,10 @@ def alerts(con, now: dt.datetime, upd: dict) -> list[dict]:
         v = upd.get(key)
         if isinstance(v, dict) and v.get("error"):
             out.append({"level": "warn", "kind": "source", "text": f"Falló la actualización de {label}."})
+    size = config.DB_DUMP_PATH.stat().st_size / 1e6 if config.DB_DUMP_PATH.exists() else 0
+    if size > DUMP_ALERT_MB:
+        out.append({"level": "warn", "kind": "size", "text": f"La base de datos ocupa {size:.0f} MB y GitHub no admite "
+                                                             "más de 100: hay que archivar pronósticos antiguos."})
     return out
 
 

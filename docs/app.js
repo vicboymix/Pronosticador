@@ -6,7 +6,8 @@ const num = (x, d = 1) => (x == null ? "–" : Number(x).toFixed(d));
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const tz = "Europe/Madrid";
 const fmtDay = (iso) => new Date(iso).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", timeZone: tz });
-const fmtTime = (iso) => new Date(iso).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", timeZone: tz });
+// 00:00 UTC exactas = la liga aún no ha fijado la hora
+const fmtTime = (iso) => iso.endsWith("T00:00:00Z") ? "Hora por confirmar" : new Date(iso).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", timeZone: tz });
 const fmtDT = (iso) => new Date(iso).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: tz });
 
 const beforeTxt = (min) => min == null ? "–" : (min < 120 ? `${min} min` : (min < 2880 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} días`));
@@ -150,6 +151,7 @@ function card(m) {
       ${recentTable(m)}
       <h3>Marcadores</h3><table>${top}</table>
       <h3>Goles</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(g, ["0.5", "1.5", "2.5", "3.5", "4.5"])}</table>
+      ${m.league === "I1" ? `<p class="muted">En la Serie A, el más/menos 2,5 goles y el ambos marcan apenas mejoran la media de la liga en el backtest: tómalos con cautela.</p>` : ""}
       ${fh ? `<h3>Goles en la 1ª parte${perTeam(fh)}</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(fh, ["0.5", "1.5", "2.5"])}</table>` : ""}
       ${sh ? `<h3>Remates${perTeam(sh)}</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(sh, ["18.5", "20.5", "22.5", "24.5", "26.5"])}</table>` : ""}
       ${st ? `<h3>Remates a puerta${perTeam(st)}</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(st, ["6.5", "7.5", "8.5", "9.5", "10.5"])}</table>` : ""}
@@ -184,9 +186,13 @@ function valueSection() {
     <p class="muted">Pronósticos cuya mejor cuota paga más de lo que debería según nuestra probabilidad. No es una garantía: mira "Rendimiento" para ver cómo les ha ido.</p></div>`;
 }
 
+// Sin conexión o descarga fallida: decirlo, en vez de dar a entender que no hay partidos
+const noData = () => `<div class="empty">No se han podido cargar los datos. Comprueba la conexión.<br><br><button class="btn" onclick="refresh(true)">Reintentar</button></div>`;
+
 function renderUpcoming() {
   const el = document.getElementById("proximos");
   const ms = (S.data.upcoming?.matches || []).filter((m) => !S.league || m.league === S.league);
+  if (!S.data.upcoming) { el.innerHTML = noData(); return; }
   if (!ms.length) { el.innerHTML = `<div class="empty">No hay partidos en los próximos días.</div>`; return; }
   let html = S.data.upcoming?.value_rules ? valueSection() : "", day = "";
   for (const m of ms) {
@@ -202,6 +208,7 @@ function mark(ok) { return ok == null ? "" : ok ? `<span class="ok">✓</span>` 
 function renderResults() {
   const el = document.getElementById("resultados");
   const ms = (S.data.history?.matches || []).filter((m) => !S.league || m.league === S.league);
+  if (!S.data.history) { el.innerHTML = noData(); return; }
   if (!ms.length) { el.innerHTML = `<div class="empty">Aún no hay partidos jugados con pronóstico guardado. Aparecerán aquí tras la primera jornada.</div>`; return; }
   el.innerHTML = ms.map((m) => {
     const r = m.result, p = m.prediction, me = m.metrics, g = p.goals;
@@ -351,6 +358,7 @@ function driftAlerts() {
 
 function renderMetrics() {
   const el = document.getElementById("rendimiento");
+  if (!S.data.metrics) { el.innerHTML = noData(); return; }
   const M = S.data.metrics || {};
   const live = M.live || {}, bt = M.backtest || {};
   const codes = S.league ? [S.league] : Object.keys(M.leagues || {});
@@ -491,6 +499,7 @@ function groupBlock(title, groups, firstCol, showMarket) {
 function renderReport() {
   const el = document.getElementById("informe");
   const all = (S.data.history?.matches || []).filter((m) => !S.league || m.league === S.league);
+  if (!S.data.history) { el.innerHTML = noData(); return; }
   if (!all.length) { el.innerHTML = `<div class="empty">El informe aparecerá cuando se juegue el primer partido con pronóstico guardado.</div>`; return; }
   const rounds = roundsOf(all);
   if (S.rep.sel !== "last" && S.rep.sel !== "all" && !rounds.some((r) => r.id === S.rep.sel)) S.rep.sel = "last";
@@ -558,16 +567,28 @@ async function main() {
     document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("active", x === b));
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === b.dataset.tab));
   }));
-  const [upcoming, history, metrics, status, strength] = await Promise.all(["upcoming", "history", "metrics", "status", "strength"].map(load));
-  S.data = { upcoming, history, metrics, status, strength };
-  const sel = document.getElementById("league");
+  document.getElementById("league").addEventListener("change", (e) => { S.league = e.target.value; renderAll(); });
+  await refresh(true);
+  // En el móvil la app se queda abierta en segundo plano: al volver a ella se piden los datos otra vez
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && Date.now() - S.loadedAt > 5 * 60e3) refresh();
+  });
+}
+
+const FILES = ["upcoming", "history", "metrics", "status", "strength"];
+async function refresh(force) {
+  S.loadedAt = Date.now();
+  const got = await Promise.all(FILES.map(load));
+  const before = S.data.status?.last_run;
+  FILES.forEach((f, i) => { if (got[i]) S.data[f] = got[i]; });   // si una descarga falla, se queda lo que había
+  if (got.some((x) => !x)) S.loadedAt = 0;
+  const { upcoming, status } = S.data, sel = document.getElementById("league");
   for (const [code, l] of Object.entries(upcoming?.leagues || {})) {
-    sel.insertAdjacentHTML("beforeend", `<option value="${code}">${l.flag} ${l.name}</option>`);
+    if (![...sel.options].some((o) => o.value === code)) sel.insertAdjacentHTML("beforeend", `<option value="${code}">${l.flag} ${l.name}</option>`);
   }
-  sel.addEventListener("change", () => { S.league = sel.value; renderAll(); });
   if (status?.last_run) document.getElementById("updated").textContent = `Actualizado ${fmtDT(status.last_run)}`;
   renderAlerts(status);
-  renderAll();
+  if (force || status?.last_run !== before) renderAll();
   checkVersion();
 }
 

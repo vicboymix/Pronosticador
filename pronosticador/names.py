@@ -142,8 +142,10 @@ _OVR = None
 UNMAPPED: set[str] = set()
 
 
-def canonical_team(name: str, short: str | None = None, known: set[str] | None = None) -> str:
-    """Convierte un nombre de football-data.org al canónico de football-data.co.uk."""
+def canonical_team(name: str, short: str | None = None, known: set[str] | None = None, quiet: bool = False) -> str:
+    """Convierte un nombre de football-data.org al canónico de football-data.co.uk.
+
+    quiet: no avisar si no hay equivalencia (listas que mezclan equipos de otros países)."""
     global _OVR
     if _OVR is None:
         _OVR = _load_overrides()
@@ -165,6 +167,8 @@ def canonical_team(name: str, short: str | None = None, known: set[str] | None =
             m = difflib.get_close_matches(norm(cand), list(kn), n=1, cutoff=0.8)
             if m:
                 return kn[m[0]]
+    if quiet:
+        return short or name
     UNMAPPED.add(name)
     log.warning("Equipo sin equivalencia: %s (%s)", name, short)
     return short or name

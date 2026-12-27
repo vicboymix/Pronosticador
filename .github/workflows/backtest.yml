@@ -44,4 +44,10 @@ jobs:
           git add data/*.json data/pronosticador.sql docs/data
           git diff --cached --quiet && exit 0
           git commit -m "Backtest y calibración $(date -u +%Y-%m-%d)"
-          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
+          for i in 1 2 3 4 5; do
+            git pull --rebase -q && git push -q && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep 10
+          done
+          echo "::error::No se pudieron guardar los resultados en GitHub"
+          exit 1

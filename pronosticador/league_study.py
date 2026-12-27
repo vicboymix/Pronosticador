@@ -133,59 +133,19 @@ def sources(lg: str, known: set[str]) -> dict:
     return out
 
 
-# Artículos con las designaciones de las jornadas 1 a 16 de 2026-27
-NAPOLI_ARTICLES = [
-    "2026/08/19/ufficiale-serie-a-gli-arbitri-designati-per-la-1-giornata-del-torneo/",
-    "2026/08/26/ufficiale-serie-a-tutti-gli-arbitri-designati-per-la-2-giornata/",
-    "2026/09/02/ufficiale-serie-a-gli-arbitri-designati-per-la-3-giornata/",
-    "2026/09/09/designazioni-arbitrali-serie-a-quarta-giornata-i-direttori-di-gara/",
-    "2026/09/16/ufficiale-serie-a-gli-arbitri-designati-per-la-v-giornata-massa-per-il-big-match/",
-    "2026/10/07/ufficiale-serie-a-gli-arbitri-designati-per-la-vi-giornata/",
-    "2026/10/14/ufficiale-vii-giornata-di-serie-a-tutti-gli-arbitri-designati/",
-    "2026/10/21/ufficiale-serie-a-gli-arbitri-designati-per-lviii-giornata/",
-    "2026/10/26/ufficiale-serie-a-gli-arbitri-designati-per-la-ix-giornata/",
-    "2026/10/30/ufficiale-serie-a-tutti-gli-arbitri-designati-per-la-x-giornata/",
-    "2026/11/04/ufficiale-serie-a-gli-arbitri-designati-per-dirigere-lxi-giornata/",
-    "2026/11/18/ufficiale-serie-a-gli-arbitri-designati-per-la-xii-giornata/",
-    "2026/11/26/ufficiale-serie-a-tutti-gli-arbitri-designati-per-la-xiii-giornata/",
-    "2026/12/02/ufficiale-serie-a-tutti-gli-arbitri-designati-per-la-xiv-giornata/",
-    "2026/12/10/ufficiale-serie-a-gli-arbitri-designati-per-la-xv-giornata/",
-    "2026/12/16/ufficiale-serie-a-gli-arbitri-designati-per-la-xvi-giornata/",
-]
-
-
 def napoli() -> None:
-    """Árbitros de Il Napoli Online de toda la temporada frente a los que pitaron según football-data.org."""
-    now = dt.datetime.now(dt.timezone.utc)
-    cur = config.season_start_year(now.date())
+    """Una lectura normal de Il Napoli Online (3 páginas) y los árbitros reales de la temporada."""
+    cur = config.season_start_year(dt.date.today())
     known = set(fdcouk.load_history("I1").query("season == @cur")["home"])
-    real, past = {}, [r["referee"] for r in fdorg.past_referees("I1", "SA", [cur - 1, cur - 2, cur - 3])]
-    for m in fdorg.competition_matches("SA"):
-        if m["status"] == "FINISHED" and m["referee"]:
-            real[names.canonical_team(m["home_name"], m["home_short"], known),
-                 names.canonical_team(m["away_name"], m["away_short"], known)] = (m["utc"], m["referee"])
-    print("NAPOLI recientes", referees.napoli_articles(now, days=14))
-    urls = [f"{referees.NAPOLI}/{p}" for p in NAPOLI_ARTICLES]
-    same = read = matched = 0
-    for u in urls:
-        time.sleep(15)
-        day = "-".join(u.split("/")[3:6])
-        # solo lo que se sabía al publicarse el artículo
-        hist = past + [ref for utc, ref in real.values() if utc[:10] < day]
-        art, bad = referees.parse_napoli(referees._nap_get(u), known), []
-        read += len(art["matches"])
-        for d in art["matches"]:
-            got = referees.referee_from_surname(d["referee"], hist)
-            r = real.get((d["home"], d["away"]))
-            if r:
-                matched += 1
-                ok = names.referee_key(got, "I1") == names.referee_key(r[1], "I1")
-                same += ok
-                if not ok:
-                    bad.append([d["home"], d["away"], d["referee"], got, r[1]])
-        print("NAPOLI", day, art["author"], len(art["matches"]), json.dumps(bad, ensure_ascii=False))
-    print("NAPOLI TOTAL", {"articulos": len(urls), "leidos": read, "con_arbitro_final": matched, "iguales": same,
-                           "terminados_con_arbitro": len(real)})
+    print("ARBITROS REALES", json.dumps(
+        [[m["utc"][:10], names.canonical_team(m["home_name"], m["home_short"], known),
+          names.canonical_team(m["away_name"], m["away_short"], known), m["referee"]]
+         for m in fdorg.competition_matches("SA") if m["status"] == "FINISHED"], ensure_ascii=False))
+    urls = referees.napoli_articles(dt.datetime.now(dt.timezone.utc), days=14)
+    print("NAPOLI recientes", urls)
+    if urls:
+        time.sleep(referees.NAP_PAUSE)
+        print("NAPOLI ultimo", json.dumps(referees.parse_napoli(referees._nap_get(urls[-1]), known), ensure_ascii=False))
 
 
 def run() -> None:

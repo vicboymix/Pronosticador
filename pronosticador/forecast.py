@@ -159,19 +159,19 @@ class LeagueModels:
 
 def fingerprint(out: dict) -> dict:
     g = out["goals"]
-    f = {k: round(g[k], 2) for k in ("p_home", "p_draw", "p_away", "over_2.5", "btts")}
+    f = {k: round(g[k], 4) for k in ("p_home", "p_draw", "p_away", "over_2.5", "btts")}
     if "corners" in out:
-        f["corners"] = round(out["corners"]["mean"], 1)
+        f["corners"] = round(out["corners"]["mean"], 3)
     for k in ("shots", "sot", "saves", "first_half"):
         if k in out:
-            f[k] = round(out[k]["mean"], 1)
+            f[k] = round(out[k]["mean"], 3)
     if "absences" in out:
         f["abs"] = [out["absences"].get("home_factor"), out["absences"].get("away_factor")]
     ctx = out.get("context") or {}
     if ctx:
         f["rest"] = [ctx.get("rest_home"), ctx.get("rest_away"), ctx.get("europe_home"), ctx.get("europe_away")]
     if "cards" in out:
-        f["cards"] = round(out["cards"]["mean"], 1)
+        f["cards"] = round(out["cards"]["mean"], 3)
         f["referee"] = out["cards"].get("referee")
     # una versión nueva del modelo vuelve a congelar el pronóstico, para saber qué versión lo hizo
     from . import config as _cfg
@@ -184,6 +184,19 @@ def fingerprint(out: dict) -> dict:
 def _logit(p):
     p = np.clip(p, 1e-6, 1 - 1e-6)
     return np.log(p / (1 - p))
+
+
+def _keep_order(sec: dict, line: float | None) -> None:
+    """Solo se recalibra una línea: las vecinas se ajustan para que "más de 10,5" nunca supere a "más de 9,5"."""
+    if line is None:
+        return
+    p = sec[f"over_{line}"]
+    for k in [k for k in sec if k.startswith("over_")]:
+        other = float(k[5:])
+        if other < line:
+            sec[k] = max(sec[k], p)
+        elif other > line:
+            sec[k] = min(sec[k], p)
 
 
 def apply_calibration(out: dict, calib: dict) -> None:
@@ -201,4 +214,5 @@ def apply_calibration(out: dict, calib: dict) -> None:
         if ab and sec is not None and path[1] in sec:
             a, b = ab
             sec[path[1]] = float(1 / (1 + math.exp(-(a + b * _logit(sec[path[1]])))))
+            _keep_order(sec, float(path[1][5:]) if path[1].startswith("over_") else None)
     out["calibrated"] = True

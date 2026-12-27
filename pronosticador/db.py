@@ -148,18 +148,47 @@ def latest_prediction(con, key: str, before: str | None = None):
     return con.execute(q, args).fetchone()
 
 
+# Cambio mínimo para guardar otra versión de un pronóstico: 1 punto en las probabilidades y en el factor de bajas,
+# 0,1 en las medias. Sin este margen, un valor pegado al redondeo generaba decenas de versiones casi iguales.
+FINGERPRINT_TOL = {"p_home": 0.01, "p_draw": 0.01, "p_away": 0.01, "over_2.5": 0.01, "btts": 0.01, "abs": 0.01,
+                   "corners": 0.1, "cards": 0.1, "shots": 0.1, "sot": 0.1, "saves": 0.1, "first_half": 0.1}
+
+
+def same_forecast(old: dict | None, new: dict | None) -> bool:
+    """¿La huella nueva es la misma que la guardada, salvo diferencias por debajo del margen?"""
+    if not old or not new or old.keys() != new.keys():
+        return old == new
+
+    def close(a, b, tol):
+        if isinstance(a, list) and isinstance(b, list):
+            return len(a) == len(b) and all(close(x, y, tol) for x, y in zip(a, b))
+        if tol and isinstance(a, (int, float)) and isinstance(b, (int, float)):
+            return abs(a - b) < tol - 1e-9
+        return a == b
+    return all(close(old[k], new[k], FINGERPRINT_TOL.get(k)) for k in new)
+
+
+def _short_floats(x):
+    """Cinco decimales bastan; con todos, el volcado que se guarda en Git crece el doble de rápido."""
+    if isinstance(x, dict):
+        return {k: _short_floats(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [_short_floats(v) for v in x]
+    return round(x, 5) if isinstance(x, float) else x
+
+
 def add_prediction(con, key: str, kickoff: str | None, version: str, referee: str | None,
                    payload: dict) -> bool:
     """Añade una versión nueva solo si cambia algo y el partido no ha empezado."""
     now = now_utc()
     if kickoff and now >= kickoff:
         return False
-    body = json.dumps(payload, sort_keys=True, ensure_ascii=False)
+    body = json.dumps(_short_floats(payload), sort_keys=True, ensure_ascii=False)
     last = latest_prediction(con, key)
     if last is not None:
         old = json.loads(last["payload"])
-        # Solo se guarda una versión nueva si hay un cambio relevante (huella redondeada)
-        if old.get("fingerprint") == payload.get("fingerprint"):
+        # Solo se guarda una versión nueva si hay un cambio relevante
+        if same_forecast(old.get("fingerprint"), payload.get("fingerprint")):
             return False
     con.execute("INSERT INTO predictions(match_key, created_at, kickoff_utc, model_version, referee_used, payload)"
                 " VALUES (?,?,?,?,?,?)", (key, now, kickoff, version, referee, body))

@@ -206,10 +206,29 @@ NAPOLI_SOURCE = "ilnapolionline"
 # Apellidos que football-data.org escribe de otra forma ("Maria Caputi")
 NAP_SURNAMES = {"ferrieri caputi": "caputi"}
 NAP_PAUSE = 3      # segundos entre peticiones: con muchas seguidas responde 429
+NAP_EVERY_H = 6    # una lectura cada 6 h como mucho: los árbitros salen entre 1 y 3 días antes
+NAP_BLOCK_H = 24   # si responde 403 o 429 no se vuelve a preguntar en un día
 # Mapas del sitio y no su buscador ni su API: robots.txt no permite estos últimos
 _NAP_SLUG = re.compile(r"/(\d{4})/(\d{2})/(\d{2})/(?=[^/]*serie-a(?:-|/))(?=[^/]*arbitr)(?=[^/]*designa)(?=[^/]*giornata)[^/]+/$")
 _NAP_WHEN = re.compile(r"\s+(?:luned|marted|mercoled|gioved|venerd|sabato|domenica|ore\b|h\.|\d).*$", re.I)
 _NAP_ASSIST = re.compile(r"^(?:IV|VAR|AVAR|Assistenti)\b", re.I)
+
+
+def _nap_wait(now: dt.datetime) -> str | None:
+    """Motivo para no preguntar ahora: ya se leyó hace poco o la web ha pedido parar."""
+    p = DIR / "ilnapolionline.json"
+    st = json.loads(p.read_text()) if p.exists() else {}
+    if st.get("blocked_until", "") > now.strftime(FMT):
+        return "blocked"
+    if st.get("last", "") > (now - dt.timedelta(hours=NAP_EVERY_H)).strftime(FMT):
+        return "recent"
+    return None
+
+
+def _nap_note(now: dt.datetime, blocked: bool) -> None:
+    DIR.mkdir(parents=True, exist_ok=True)
+    until = (now + dt.timedelta(hours=NAP_BLOCK_H)).strftime(FMT) if blocked else ""
+    (DIR / "ilnapolionline.json").write_text(json.dumps({"last": now.strftime(FMT), "blocked_until": until}))
 
 
 def _nap_get(url: str) -> str:
@@ -300,6 +319,11 @@ def sync_napoli(con, now: dt.datetime) -> int:
                           ).fetchall()
     if not pending:
         return 0
+    wait = _nap_wait(now)
+    if wait == "blocked":
+        raise ValueError("Il Napoli Online ha rechazado la lectura; se espera un día para volver a preguntar")
+    if wait:
+        return 0
     teams = {r[0] for r in con.execute("SELECT home FROM matches WHERE league='I1' "
                                       "UNION SELECT away FROM matches WHERE league='I1'")}
     known = [r[0] for r in con.execute("SELECT referee FROM matches WHERE league='I1' AND referee IS NOT NULL "
@@ -309,9 +333,17 @@ def sync_napoli(con, now: dt.datetime) -> int:
                                                         [cur - k for k in range(1, meta["past_referees"] + 1)])]
     by_teams = {(p["home"], p["away"]): p for p in pending}
     found = {}
-    for url in napoli_articles(now):
-        time.sleep(NAP_PAUSE)
-        art = parse_napoli(_nap_get(url), teams)
+    try:
+        pages = []
+        for url in napoli_articles(now):
+            time.sleep(NAP_PAUSE)
+            pages.append((url, _nap_get(url)))
+    except requests.HTTPError as e:
+        _nap_note(now, e.response is not None and e.response.status_code in (403, 429))
+        raise
+    _nap_note(now, False)
+    for url, page in pages:
+        art = parse_napoli(page, teams)
         for d in art["matches"]:
             if (d["home"], d["away"]) in by_teams:      # si hay dos artículos, vale el más nuevo
                 found[d["home"], d["away"]] = (referee_from_surname(d["referee"], known),
