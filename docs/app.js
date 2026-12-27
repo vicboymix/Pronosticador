@@ -1,7 +1,17 @@
 "use strict";
-const APP_VERSION = "20261227c";   // igual que ?v= en index.html y que version.json
+const APP_VERSION = "20261227d";   // igual que ?v= en index.html y que version.json
 const S = { data: {}, league: "", rep: { sel: "last", market: "" } };
 const pct = (p) => (p == null ? "–" : Math.round(p * 100) + "%");
+// 1, X y 2 en enteros que siempre suman 100: se redondea hacia abajo y los puntos que faltan van a los mayores restos
+function pct1x2(g) {
+  const ps = [g.p_home, g.p_draw, g.p_away], total = ps.reduce((s, p) => s + p, 0);
+  if (ps.some((p) => p == null) || !(total > 0)) return ps.map(pct);
+  const exact = ps.map((p) => (100 * p) / total), out = exact.map(Math.floor);
+  const rest = [0, 1, 2].sort((a, b) => (exact[b] - out[b]) - (exact[a] - out[a]));
+  for (let i = 0, left = 100 - out[0] - out[1] - out[2]; i < left; i++) out[rest[i]]++;
+  return out.map((n) => n + "%");
+}
+const pctNo = (p) => (p == null ? "–" : 100 - Math.round(p * 100) + "%");   // el "no" de un sí/no: suma 100 con pct(p)
 const num = (x, d = 1) => (x == null ? "–" : Number(x).toFixed(d));
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const tz = "Europe/Madrid";
@@ -114,16 +124,17 @@ function card(m) {
   const perTeam = (o) => o ? ` (local ${num(o.mean_home)} · visitante ${num(o.mean_away)})` : "";
   const top = (g.top_scores || []).map((s) => `<tr><td>${s.score}</td><td class="n">${pct(s.p)}</td></tr>`).join("");
   const lines = (obj, ls) => ls.filter((l) => obj && obj["over_" + l] != null)
-    .map((l) => `<tr><td>Más de ${l}</td><td class="n">${pct(obj["over_" + l])}</td><td class="n">${pct(1 - obj["over_" + l])}</td></tr>`).join("");
+    .map((l) => `<tr><td>Más de ${l}</td><td class="n">${pct(obj["over_" + l])}</td><td class="n">${pctNo(obj["over_" + l])}</td></tr>`).join("");
   const vals = (m.odds || []).filter((o) => o.value);
+  const [p1, pX, p2] = pct1x2(g);
   return `<div class="card" id="m-${esc(m.key)}">
     <div class="row"><div class="teams">${esc(m.home)} <span class="vs">vs</span> ${esc(m.away)}</div>
       <span class="badge ${conf.level || ""}">Confianza ${conf.level || "–"}</span></div>
     <div class="muted">${fmtTime(m.kickoff)} · ${leagueName(m.league)}${m.matchday ? " · J" + m.matchday : ""}</div>
     <div class="bar">
-      <div class="h" style="flex:${g.p_home}">${pct(g.p_home)}</div>
-      <div class="d" style="flex:${g.p_draw}">${pct(g.p_draw)}</div>
-      <div class="a" style="flex:${g.p_away}">${pct(g.p_away)}</div>
+      <div class="h" style="flex:${g.p_home}">${p1}</div>
+      <div class="d" style="flex:${g.p_draw}">${pX}</div>
+      <div class="a" style="flex:${g.p_away}">${p2}</div>
     </div>
     <div class="row muted"><span>1 local</span><span>X</span><span>2 visitante</span></div>
     <div class="grid">
@@ -214,7 +225,7 @@ function renderResults() {
       <div class="row"><div class="teams">${esc(m.home)} <span class="result">${r.hg}-${r.ag}</span> ${esc(m.away)}</div>
         <span class="muted">${fmtDT(m.kickoff)}</span></div>
       <table>
-        <tr><td>1X2 (pronóstico ${me.pick}: ${pct(Math.max(g.p_home, g.p_draw, g.p_away))})</td><td class="n">${me.outcome} ${mark(me.hit_1x2)}</td></tr>
+        <tr><td>1X2 (pronóstico ${me.pick}: ${pct1x2(g)["1X2".indexOf(me.pick)]})</td><td class="n">${me.outcome} ${mark(me.hit_1x2)}</td></tr>
         ${p.expected_score ? `<tr><td>Resultado esperado ${p.expected_score.score}</td><td class="n">${mark(me.hit_score_pick ?? p.expected_score.score === `${r.hg}-${r.ag}`)}</td></tr>` : ""}
         <tr><td>Marcador más probable ${p.top_score}</td><td class="n">${mark(me.hit_score)}</td></tr>
         <tr><td>Más de 2,5 (${pct(g["over_2.5"])})</td><td class="n">${r.hg + r.ag} goles ${mark(me.hit_o25)}</td></tr>
@@ -232,7 +243,7 @@ function renderResults() {
       ${m.first ? `<details><summary>Cómo cambió el pronóstico (${m.n_versions} versiones)</summary><table>
         <tr><th></th><th class="n">Primera</th><th class="n">Final</th></tr>
         <tr><td>Guardado</td><td class="n">${fmtDT(m.first.at)}</td><td class="n">${fmtDT(m.predicted_at)}</td></tr>
-        <tr><td>1 / X / 2</td><td class="n">${pct(m.first.prediction.goals.p_home)} / ${pct(m.first.prediction.goals.p_draw)} / ${pct(m.first.prediction.goals.p_away)}</td><td class="n">${pct(g.p_home)} / ${pct(g.p_draw)} / ${pct(g.p_away)}</td></tr>
+        <tr><td>1 / X / 2</td><td class="n">${pct1x2(m.first.prediction.goals).join(" / ")}</td><td class="n">${pct1x2(g).join(" / ")}</td></tr>
         <tr><td>Más de 2,5</td><td class="n">${pct(m.first.prediction.goals["over_2.5"])}</td><td class="n">${pct(g["over_2.5"])}</td></tr>
         <tr><td>Ambos marcan</td><td class="n">${pct(m.first.prediction.goals.btts)}</td><td class="n">${pct(g.btts)}</td></tr>
         ${m.first.prediction.corners && p.corners ? `<tr><td>Córners</td><td class="n">${num(m.first.prediction.corners.mean)}</td><td class="n">${num(p.corners.mean)}</td></tr>` : ""}
@@ -410,7 +421,7 @@ const binOf = (p) => BINS.findIndex(([lo, hi]) => p >= lo && p < hi);
 // Convierte un partido jugado en la lista de pronósticos evaluables (lo que la app daba como más probable en cada mercado).
 function picksOf(m) {
   const r = m.result, p = m.prediction || {}, g = p.goals || {}, out = [];
-  const add = (market, pick, prob, hit, real) => out.push({ m, market, pick, p: prob, hit, real,
+  const add = (market, pick, prob, hit, real, txt = pct(prob)) => out.push({ m, market, pick, p: prob, hit, real, txt,
     prov: m.provisional && !["1X2", "Goles", "Ambos marcan"].includes(market) && hit != null });
   const ou = (market, unit, line, over, total) => {
     if (over == null) return;
@@ -422,7 +433,7 @@ function picksOf(m) {
   if (g.p_home != null) {
     const ps = [g.p_home, g.p_draw, g.p_away], i = ps.indexOf(Math.max(...ps));
     const real = r.hg > r.ag ? 0 : r.hg === r.ag ? 1 : 2;
-    add("1X2", ["1 (" + m.home + ")", "X (empate)", "2 (" + m.away + ")"][i], ps[i], i === real, `${r.hg}-${r.ag}`);
+    add("1X2", ["1 (" + m.home + ")", "X (empate)", "2 (" + m.away + ")"][i], ps[i], i === real, `${r.hg}-${r.ag}`, pct1x2(g)[i]);
   }
   ou("Goles", "", 1.5, g["over_1.5"], goals);
   ou("Goles", "", 2.5, g["over_2.5"], goals);
@@ -479,7 +490,7 @@ const statHead = (first) => `<tr><th>${first}</th><th class="n">N</th><th class=
 function pickTable(ps, showMarket = true) {
   const rows = ps.slice().sort((a, b) => b.p - a.p).map((x) => `<tr class="${x.hit === false ? "miss" : ""}">
     <td>${esc(x.m.home)} - ${esc(x.m.away)}<div class="sub">${leagueName(x.m.league)}${x.m.matchday ? " · J" + x.m.matchday : ""}</div></td>
-    <td>${showMarket ? `<span class="muted">${esc(x.market)}:</span> ` : ""}${esc(x.pick)}</td><td class="n">${pct(x.p)}</td>
+    <td>${showMarket ? `<span class="muted">${esc(x.market)}:</span> ` : ""}${esc(x.pick)}</td><td class="n">${x.txt}</td>
     <td class="n">${esc(x.real)}${x.prov ? ` <span class="muted" title="Provisional (ESPN)">*</span>` : ""}</td><td class="n">${x.hit == null ? "<span class=\"muted\">…</span>" : mark(x.hit)}</td></tr>`).join("");
   return `<div class="scroll"><table class="picks"><tr><th>Partido</th><th>Pronóstico</th><th class="n">Prob.</th><th class="n">Real</th><th></th></tr>${rows}</table></div>`;
 }

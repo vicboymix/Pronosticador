@@ -348,6 +348,28 @@ def test_web_version_consistent():
     assert vs == {app} == {json.loads((docs / "version.json").read_text())["version"]}
 
 
+def test_web_1x2_sums_100():
+    """Los tres porcentajes que enseña la web suman siempre 100 y cada uno queda a un punto o menos del valor real."""
+    import re
+    import shutil
+    import subprocess
+    from pathlib import Path
+    if not shutil.which("node"):
+        pytest.skip("hace falta node")
+    src = (Path(__file__).resolve().parent.parent / "docs" / "app.js").read_text()
+    code = "\n".join(re.search(rx, src, re.M | re.S).group(0) for rx in (r"^const pct = .*?;$", r"^function pct1x2.*?^}$"))
+    cases = [[0.135, 0.2253, 0.6397], [0.2845, 0.3015, 0.4139], [0.2634, 0.2634, 0.4732], [1, 0, 0], [1 / 3] * 3]
+    cases += [[round(float(x), 4) for x in p] for p in np.random.default_rng(1).dirichlet([2, 2, 2], 5000)]
+    code += """
+      const cases = JSON.parse(require("fs").readFileSync(0, "utf8"));
+      console.log(JSON.stringify(cases.map(([p_home, p_draw, p_away]) => pct1x2({ p_home, p_draw, p_away }))));"""
+    run = subprocess.run(["node", "-e", code], input=json.dumps(cases), capture_output=True, text=True, check=True)
+    for ps, shown in zip(cases, json.loads(run.stdout), strict=True):
+        ns = [int(x.rstrip("%")) for x in shown]
+        assert sum(ns) == 100, (ps, shown)
+        assert all(abs(n - 100 * p) < 1.02 for n, p in zip(ns, ps)), (ps, shown)
+
+
 def test_expected_score_follows_1x2_favourite():
     from pronosticador.evaluation import expected_score
     g = {"p_home": 0.52, "p_draw": 0.24, "p_away": 0.24,
