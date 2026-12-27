@@ -1,5 +1,5 @@
 "use strict";
-const APP_VERSION = "20261227a";   // igual que ?v= en index.html y que version.json
+const APP_VERSION = "20261227b";   // igual que ?v= en index.html y que version.json
 const S = { data: {}, league: "", rep: { sel: "last", market: "" } };
 const pct = (p) => (p == null ? "–" : Math.round(p * 100) + "%");
 const num = (x, d = 1) => (x == null ? "–" : Number(x).toFixed(d));
