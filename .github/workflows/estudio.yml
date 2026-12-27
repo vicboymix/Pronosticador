@@ -6,7 +6,7 @@ on:
       task:
         description: "Estudio a ejecutar"
         type: choice
-        options: [rivales, mejoras, alineaciones, liga, fuentes]
+        options: [rivales, mejoras, alineaciones, liga, fuentes, frescura, all]   # all = ensayo de la pasada completa sin guardar nada
         default: rivales
       parts:
         description: "Partes del estudio de mejoras (grid,xg,fatigue,promoted,counts o all)"

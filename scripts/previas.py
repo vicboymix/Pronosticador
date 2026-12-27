@@ -5,6 +5,8 @@ día), así que este script se queda esperando dentro de un job y, a la hora jus
 workflow de pronósticos (workflow_dispatch). Hace dos pasadas por partido: a los 40 min (árbitro y datos
 al día) y a los 15 min (la Premier solo publica el árbitro ~1 h antes y a veces llega tarde).
 
+Entre partido y partido lanza también la pasada periódica si han pasado 3 h desde la última.
+
 Al acabar su ventana se relanza a sí mismo, así que siempre hay un job esperando aunque la programación
 de GitHub falle. La programación cada 3 h queda como respaldo: un job nuevo cancela al anterior, de modo
 que nunca hay más de uno esperando. Solo usa la biblioteca estándar.
@@ -23,6 +25,8 @@ from pathlib import Path
 
 LEADS_MIN = [int(x) for x in (sys.argv[1] if len(sys.argv) > 1 else "40,15").split(",")]
 WINDOW_MIN = int(sys.argv[2]) if len(sys.argv) > 2 else 340
+EVERY_MIN = 180             # pasada periódica: como mucho este tiempo entre dos ejecuciones
+MERGE_MIN = 45              # si toca una previa dentro de este rato, la periódica sobra
 MIN_MARGIN_MIN = 5          # una pasada que ya llega tarde solo se lanza si quedan al menos 5 min
 PIPELINE = "pronosticos.yml"
 SELF = "previas.yml"
@@ -57,6 +61,37 @@ def plan(now: dt.datetime, end: dt.datetime, kicks: list[dt.datetime]) -> list[t
     return sorted(out.items())
 
 
+def periodic(now: dt.datetime, end: dt.datetime, last: dt.datetime,
+             launches: list[dt.datetime]) -> list[dt.datetime]:
+    """Pasadas periódicas que faltan para no dejar más de EVERY_MIN entre dos ejecuciones."""
+    every, merge = dt.timedelta(minutes=EVERY_MIN), dt.timedelta(minutes=MERGE_MIN)
+    out = []
+    for limit, is_launch in [(t - merge, True) for t in sorted(launches)] + [(end, False)]:
+        while (t := max(now, last + every)) <= limit:
+            out.append(t)
+            last = t
+        if is_launch:
+            last = max(last, limit + merge)
+    return out
+
+
+def last_run(now: dt.datetime) -> dt.datetime:
+    """Cuándo se pidió la última ejecución del pipeline (si no se sabe, ahora: la programación hace de respaldo)."""
+    if DRY and "GITHUB_REPOSITORY" not in os.environ:
+        return now
+    url = (f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/actions/workflows/{PIPELINE}/runs"
+           "?per_page=1&branch=main")
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {os.environ.get('GITHUB_TOKEN', '')}",
+                                               "Accept": "application/vnd.github+json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            runs = json.load(r)["workflow_runs"]
+        return dt.datetime.strptime(runs[0]["created_at"], FMT).replace(tzinfo=dt.timezone.utc)
+    except Exception as e:  # noqa: BLE001
+        print(f"  no se pudo leer la última ejecución: {e}", flush=True)
+        return now
+
+
 def dispatch(workflow: str) -> None:
     if DRY:
         print(f"  (simulado) lanzaría {workflow}", flush=True)
@@ -84,11 +119,13 @@ def main() -> None:
     now = dt.datetime.now(dt.timezone.utc)
     end = now + dt.timedelta(minutes=WINDOW_MIN)
     targets = plan(now, end, kickoffs(now, end + dt.timedelta(minutes=max(LEADS_MIN))))
-    print(f"{len(targets)} pasadas previas hasta las {end:%H:%MZ}: "
-          f"{[f'{t:%H:%MZ} (partido {k:%H:%MZ})' for t, k in targets]}", flush=True)
+    targets += [(t, None) for t in periodic(now, end, last_run(now), [t for t, _ in targets])]
+    targets.sort(key=lambda x: x[0])
+    label = lambda k: f"previa de los partidos de las {k:%H:%MZ}" if k else "pasada periódica"
+    print(f"{len(targets)} pasadas hasta las {end:%H:%MZ}: {[f'{t:%H:%MZ} {label(k)}' for t, k in targets]}", flush=True)
     for t, k in targets:
         sleep_until(t)
-        print(f"{dt.datetime.now(dt.timezone.utc):%H:%MZ} previa de los partidos de las {k:%H:%MZ}", flush=True)
+        print(f"{dt.datetime.now(dt.timezone.utc):%H:%MZ} {label(k)}", flush=True)
         dispatch(PIPELINE)
     # relevo: al final de la ventana se lanza otro job igual, que lee el calendario ya actualizado
     sleep_until(end)

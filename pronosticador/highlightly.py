@@ -148,8 +148,8 @@ def sync(con, budget: Budget | None = None) -> dict:
 
     def find(comp, date, home, away, known, refresh=False):
         for it in match_list(comp, date, budget, refresh):
-            h = names.canonical_team(it["home"], None, known)
-            a = names.canonical_team(it["away"], None, known)
+            h = names.canonical_team(it["home"], None, known, quiet=True)
+            a = names.canonical_team(it["away"], None, known, quiet=True)
             if h == home and a == away:
                 return it
         return None
@@ -252,8 +252,8 @@ def frame(league: str, known: set[str]) -> pd.DataFrame:
         xh = (d.get("stats") or {}).get("home", {}).get("xg")
         xa = (d.get("stats") or {}).get("away", {}).get("xg")
         rows.append({"season": config.season_start_year(date),
-                     "home": names.canonical_team(d["home"], None, known),
-                     "away": names.canonical_team(d["away"], None, known),
+                     "home": names.canonical_team(d["home"], None, known, quiet=True),
+                     "away": names.canonical_team(d["away"], None, known, quiet=True),
                      "hxg": float(xh) if xh is not None else None, "axg": float(xa) if xa is not None else None,
                      "referee": referee_name(d.get("referee")), "league_name": want})
     return pd.DataFrame(rows)

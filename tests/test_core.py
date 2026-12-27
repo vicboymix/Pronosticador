@@ -273,6 +273,11 @@ def test_previas_plan(monkeypatch):
     plan = pv.plan(now, end, [k(13, 0), k(14, 0), k(18, 15)])
     # el de las 13:00 ya va tarde para la de 40 min: se lanza ya y luego la de 15 min
     assert [t for t, _ in plan] == [now, k(12, 45), k(13, 20), k(13, 45), k(17, 35), k(18, 0)]
+    # pasadas periódicas: nunca más de 3 h entre dos ejecuciones, y ninguna pegada a una previa
+    ts = [t for t, _ in plan]
+    assert pv.periodic(now, end, k(12, 0), ts) == [k(16, 45)]
+    assert pv.periodic(now, end, k(7, 0), []) == [now, k(15, 30)]
+    assert pv.periodic(now, end, k(7, 0), [k(12, 50)]) == [k(15, 50)]
 
 
 def test_espn_provisional_stats():
@@ -386,3 +391,63 @@ def test_corners_use_shots():
 def test_referee_title_ignored():
     assert names.referee_key("Dr. Robin Braun", "D1") == names.referee_key("Robin Braun", "D1") == "Robin Braun"
     assert names.referee_key("Drazen Petrovic", "D1") == "Drazen Petrovic"
+
+
+def test_small_changes_do_not_save_new_version(tmp_path):
+    future = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    pay = lambda p, ab=0.9, ref=None: {"fingerprint": {"p_home": p, "corners": 9.96, "abs": [ab, 1.0], "referee": ref}}
+    with db.connect(tmp_path / "t.sqlite") as con:
+        add = lambda x: db.add_prediction(con, "k", future, "v", None, x)
+        assert add(pay(0.4949))
+        assert not add(pay(0.4951)) and not add(pay(0.4949, 0.905))   # antes el redondeo creaba otra versión
+        assert add(pay(0.51)) and add(pay(0.51, 0.88)) and add(pay(0.51, 0.88, "X"))
+        assert not add(pay(0.515, 0.88, "X")) and add(pay(0.521, 0.88, "X"))   # se compara con la última guardada
+
+
+def test_champions_match_not_duplicated(tmp_path):
+    from pronosticador import pipeline
+    future = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=9)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def up(con, home, stage="LEAGUE_STAGE", hg=None, away="Barcelona", ids=(524, 81)):
+        k = pipeline._upsert_match(con, "CL", 2026, 1, future, home, away, *ids, "TIMED", None, "x", hg, 0, "n", stage)
+        con.execute("UPDATE matches SET stage=? WHERE match_key=?", (stage, k))
+        return k
+    n = lambda con: con.execute("SELECT COUNT(*) FROM matches").fetchone()[0]
+    with db.connect(tmp_path / "t.sqlite") as con:
+        up(con, "PSG")
+        assert up(con, "Paris SG") == "CL-2026-Paris SG-Barcelona" and n(con) == 1
+        # el mismo cruce en octavos es otro partido y no hereda el marcador de la liguilla
+        up(con, "Paris SG", hg=3)
+        k = up(con, "Paris SG", "LAST_16")
+        assert n(con) == 2 and con.execute("SELECT hg FROM matches WHERE match_key=?", (k,)).fetchone()[0] is None
+        # con pronóstico guardado se conserva la clave y solo cambia el nombre que se muestra
+        db.add_prediction(con, k, future, "v", None, {"fingerprint": {"a": 1}})
+        assert up(con, "Paris", "LAST_16") == k and n(con) == 2
+        assert con.execute("SELECT home FROM matches WHERE match_key=?", (k,)).fetchone()[0] == "Paris"
+
+
+def test_calibrated_line_keeps_order():
+    from pronosticador.forecast import apply_calibration
+    out = {"goals": {"p_home": .4, "p_draw": .3, "p_away": .3, "over_2.5": .5, "btts": .5},
+           "corners": {"over_8.5": 0.60, "over_9.5": 0.75, "over_10.5": 0.70}}
+    apply_calibration(out, {"corners_over_9.5": [0.16, 0.3]})
+    c = out["corners"]
+    assert c["over_8.5"] >= c["over_9.5"] >= c["over_10.5"] and c["over_9.5"] < 0.7
+
+
+def test_one_league_failing_does_not_stop_the_rest(tmp_path, monkeypatch):
+    from pronosticador import config, pipeline
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "t.sqlite")
+    monkeypatch.setattr(config, "SITE_DATA_DIR", tmp_path)
+
+    def fail(*a, **k):
+        raise RuntimeError("Sin histórico")
+    monkeypatch.setattr(pipeline, "history", fail)
+    monkeypatch.setattr(pipeline, "_DOM", {})
+    out = pipeline.predict()
+    assert all("error" in out[lg] for lg in config.LEAGUES)
+    with pytest.raises(RuntimeError):   # si fallan todas, que se note
+        pipeline.update()
+    with db.connect() as con:
+        al = pipeline.alerts(con, dt.datetime.now(dt.timezone.utc), {"leagues": {"D1": {"error": "x"}}})
+    assert [a["kind"] for a in al] == ["source"] and "Bundesliga" in al[0]["text"]

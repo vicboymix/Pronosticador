@@ -1,6 +1,6 @@
 name: Pasadas previas
 
-# Un job espera dormido y lanza "Pronósticos" 40 y 15 min antes de cada partido. Al acabar su ventana
+# Un job espera dormido y lanza "Pronósticos" 40 y 15 min antes de cada partido y, si no, cada 3 h. Al acabar su ventana
 # (~5,7 h) se relanza a sí mismo, así que no depende de que GitHub cumpla la programación; la de cada
 # 3 h queda como respaldo. El nuevo cancela al anterior, así que siempre hay uno solo esperando.
 on:
