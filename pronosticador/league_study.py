@@ -133,19 +133,33 @@ def sources(lg: str, known: set[str]) -> dict:
     return out
 
 
-def napoli() -> None:
-    """Una lectura normal de Il Napoli Online (3 páginas) y los árbitros reales de la temporada."""
-    cur = config.season_start_year(dt.date.today())
-    known = set(fdcouk.load_history("I1").query("season == @cur")["home"])
-    print("ARBITROS REALES", json.dumps(
-        [[m["utc"][:10], names.canonical_team(m["home_name"], m["home_short"], known),
-          names.canonical_team(m["away_name"], m["away_short"], known), m["referee"]]
-         for m in fdorg.competition_matches("SA") if m["status"] == "FINISHED"], ensure_ascii=False))
-    urls = referees.napoli_articles(dt.datetime.now(dt.timezone.utc), days=14)
-    print("NAPOLI recientes", urls)
-    if urls:
-        time.sleep(referees.NAP_PAUSE)
-        print("NAPOLI ultimo", json.dumps(referees.parse_napoli(referees._nap_get(urls[-1]), known), ensure_ascii=False))
+def sportivo() -> None:
+    import html
+    import re
+    import requests
+
+    def lines(x):
+        x = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", x)
+        return [t for t in (re.sub(r"\s+", " ", y).strip() for y in html.unescape(re.sub(r"<[^>]+>", "\n", x)).splitlines()) if t]
+
+    def get(path):
+        time.sleep(8)
+        r = requests.get("https://www.sportivo24.it" + path, headers=referees.UA, timeout=30)
+        print("SP", r.status_code, path)
+        r.raise_for_status()
+        return r.text
+    print("SP robots", get("/robots.txt")[:1500])
+    print("SP disclaimer", [x for x in lines(get("/disclaimer/")) if len(x) > 60][:12])
+    page = get("/designazioni-arbitrali/")
+    links = list(dict.fromkeys(re.findall(r'href="([^"]*/serie-a/[^"]*)"', page)))
+    print("SP enlaces", json.dumps(links))
+    arts = [x for x in links if re.search(r"/\d+-", x)]
+    for u in (arts[0], arts[len(arts) // 2], arts[-1]):
+        t = get(u.replace("https://www.sportivo24.it", ""))
+        print("SP meta", re.findall(r'"(?:author|datePublished)"[^}]{0,150}', t)[:4], re.findall(r'<(?:div|article|section)[^>]*(?:article|content|body)[^>]*>', t)[:15])
+        k = t.upper().find("AVAR")
+        print("SP html", json.dumps(t[max(0, k - 1500):k + 1200]))
+        print("SP lineas", json.dumps(lines(t), ensure_ascii=False)[:9000])
 
 
 def run() -> None:
@@ -166,8 +180,8 @@ def run() -> None:
         print("ENSAYO partidos", len(ms), "avisos", json.loads((config.SITE_DATA_DIR / "status.json").read_text())["alerts"])
         print("ENSAYO json", json.dumps(ms[:3], ensure_ascii=False))
         return
-    if os.environ.get("MEJORAS_PARTS") == "napoli":
-        napoli()
+    if os.environ.get("MEJORAS_PARTS") == "sportivo":
+        sportivo()
         return
     if os.environ.get("MEJORAS_PARTS") == "tarjetas":
         # ¿mejora las tarjetas conocer el árbitro? Con el histórico completo de la app, con y sin él
