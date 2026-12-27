@@ -147,6 +147,8 @@ def sportivo() -> None:
         r = requests.get("https://www.sportivo24.it" + path, headers=referees.UA, timeout=30)
         print("SP", r.status_code, path)
         r.raise_for_status()
+        if "One moment, please" in r.text[:3000]:
+            raise SystemExit(print("SP comprobacion de navegador: no se sigue") or 0)
         return r.text
     print("SP robots", get("/robots.txt")[:1500])
     print("SP disclaimer", [x for x in lines(get("/disclaimer/")) if len(x) > 60][:12])
