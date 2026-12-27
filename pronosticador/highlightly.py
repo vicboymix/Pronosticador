@@ -156,10 +156,12 @@ def sync(con, budget: Budget | None = None) -> dict:
                 return it
         return None
 
-    # 1) Árbitro designado para partidos de LaLiga en las próximas 36 h
-    soon = con.execute("SELECT * FROM matches WHERE league='SP1' AND referee IS NULL AND kickoff_utc > ? "
-                       "AND kickoff_utc < ?", (now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                                               (now + dt.timedelta(hours=36)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    # 1) Árbitro designado: LaLiga en las próximas 36 h y Serie A en las próximas 2 h (no tiene otra fuente previa)
+    soon = con.execute("SELECT * FROM matches WHERE referee IS NULL AND kickoff_utc > ? AND kickoff_utc < "
+                       "CASE league WHEN 'SP1' THEN ? WHEN 'I1' THEN ? END ORDER BY league DESC, kickoff_utc",
+                       (now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                        (now + dt.timedelta(hours=36)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                        (now + dt.timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ"))
                        ).fetchall()
     for m in soon:
         lg, known = m["league"], known_for(m["league"])

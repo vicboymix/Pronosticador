@@ -911,8 +911,8 @@ def build_site(status: dict | None = None) -> None:
 
 # Cuánto antes del inicio debería estar ya el árbitro: la RFEF publica las designaciones el jueves o el
 # viernes; premierleague.com solo lo da ~1 h antes, así que en la Premier solo se avisa
-# en la última pasada. Los de la Serie A salen entre 1 y 3 días antes del primer partido.
-REF_ALERT_MIN = {"SP1": 24 * 60, "E0": 30, "I1": 20 * 60}
+# en la última pasada. En la Serie A no hay fuente fija antes del partido.
+REF_ALERT_MIN = {"SP1": 24 * 60, "E0": 30}
 STALE_HISTORY_DAYS = 10
 DUMP_ALERT_MB = 60
 # Pasadas seguidas sin poder leer los árbitros de una liga para avisar: un fallo suelto se arregla solo en

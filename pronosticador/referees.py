@@ -4,7 +4,9 @@
   jornada (normalmente el jueves o el viernes anterior).
 - Premier: la API pública de premierleague.com incluye el árbitro principal de cada partido en
   cuanto se anuncia (normalmente el lunes de la semana del partido).
-- Serie A: Il Napoli Online publica en un artículo los 10 árbitros de cada jornada, entre 1 y 3 días antes.
+- Serie A: apagado (NAPOLI_ENABLED). Il Napoli Online publica en un artículo los 10 árbitros de cada jornada, entre
+  1 y 3 días antes, y la lectura acierta 159 de 159, pero desde el 27-12-2026 su web rechaza (403) las peticiones
+  de GitHub. No se insiste ni se rodea: solo se enciende si el periódico lo autoriza.
   Sus textos tienen licencia CC BY 2.5: se guarda autor y enlace para citarlos en la web.
 - Bundesliga: no se lee. La federación alemana no permite leer sus páginas con programas y el árbitro no mejora
   las tarjetas de esa liga (fuentes_study).
@@ -203,6 +205,7 @@ def sync_premier(con, now: dt.datetime) -> int:
 
 NAPOLI = "https://www.ilnapolionline.com"
 NAPOLI_SOURCE = "ilnapolionline"
+NAPOLI_ENABLED = False
 # Apellidos que football-data.org escribe de otra forma ("Maria Caputi")
 NAP_SURNAMES = {"ferrieri caputi": "caputi"}
 NAP_PAUSE = 3      # segundos entre peticiones: con muchas seguidas responde 429
@@ -358,7 +361,8 @@ def sync_napoli(con, now: dt.datetime) -> int:
 def sync(con) -> dict:
     now = dt.datetime.now(dt.timezone.utc)
     out = {}
-    for name, fn in (("SP1", sync_rfef), ("E0", sync_premier), ("I1", sync_napoli)):
+    for name, fn in (("SP1", sync_rfef), ("E0", sync_premier),
+                     *([("I1", sync_napoli)] if NAPOLI_ENABLED else [])):
         try:
             out[name] = fn(con, now)
         except Exception as e:  # noqa: BLE001
