@@ -203,6 +203,7 @@ def sync_premier(con, now: dt.datetime) -> int:
 
 NAPOLI = "https://www.ilnapolionline.com"
 NAPOLI_SOURCE = "ilnapolionline"
+NAP_PAUSE = 3      # segundos entre peticiones: con muchas seguidas responde 429
 # Mapas del sitio y no su buscador ni su API: robots.txt no permite estos últimos
 _NAP_SLUG = re.compile(r"/(\d{4})/(\d{2})/(\d{2})/(?=[^/]*serie-a(?:-|/))(?=[^/]*arbitr)(?=[^/]*designa)(?=[^/]*giornata)[^/]+/$")
 _NAP_WHEN = re.compile(r"\s+(?:luned|marted|mercoled|gioved|venerd|sabato|domenica|ore\b|h\.|\d).*$", re.I)
@@ -215,19 +216,25 @@ def _nap_get(url: str) -> str:
     return r.text
 
 
-def napoli_articles(now: dt.datetime, days: int = DAYS_AHEAD, maps: int = 2) -> list[str]:
+def napoli_articles(now: dt.datetime, days: int = DAYS_AHEAD) -> list[str]:
     """Artículos recientes con las designaciones de una jornada de la Serie A, del más antiguo al más nuevo."""
     index = re.findall(r"<loc>\s*([^<\s]*/post-sitemap(\d*)\.xml)", _nap_get(f"{NAPOLI}/sitemap_index.xml"))
     if not index:
         raise ValueError("Il Napoli Online: el mapa del sitio no trae artículos")
     out = set()
-    # los dos últimos: el más nuevo puede acabar de empezar
-    for url, _ in sorted(index, key=lambda x: int(x[1] or 1))[-maps:]:
-        for loc in re.findall(r"<loc>\s*([^<\s]+)", _nap_get(url)):
+    since = (now - dt.timedelta(days=days)).strftime("%Y/%m/%d")
+    # el más nuevo; si acaba de empezar y no llega a los días que se buscan, también el anterior
+    for url, _ in sorted(index, key=lambda x: int(x[1] or 1), reverse=True)[:2]:
+        time.sleep(NAP_PAUSE)
+        locs = re.findall(r"<loc>\s*([^<\s]+)", _nap_get(url))
+        for loc in locs:
             m = _NAP_SLUG.search(loc)
             if m and loc.startswith(NAPOLI + "/") and \
                     0 <= (now.date() - dt.date(*map(int, m.groups()))).days <= days:
                 out.add(loc)
+        posted = [m.group(1) for m in (re.search(r"/(\d{4}/\d\d/\d\d)/", x) for x in locs) if m]
+        if posted and min(posted) <= since:
+            break
     return sorted(out)
 
 
@@ -299,6 +306,7 @@ def sync_napoli(con, now: dt.datetime) -> int:
     by_teams = {(p["home"], p["away"]): p for p in pending}
     found = {}
     for url in napoli_articles(now):
+        time.sleep(NAP_PAUSE)
         art = parse_napoli(_nap_get(url), teams)
         for d in art["matches"]:
             if (d["home"], d["away"]) in by_teams:      # si hay dos artículos, vale el más nuevo

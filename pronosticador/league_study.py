@@ -133,6 +133,27 @@ def sources(lg: str, known: set[str]) -> dict:
     return out
 
 
+# Artículos con las designaciones de las jornadas 1 a 16 de 2026-27
+NAPOLI_ARTICLES = [
+    "2026/08/19/ufficiale-serie-a-gli-arbitri-designati-per-la-1-giornata-del-torneo/",
+    "2026/08/26/ufficiale-serie-a-tutti-gli-arbitri-designati-per-la-2-giornata/",
+    "2026/09/02/ufficiale-serie-a-gli-arbitri-designati-per-la-3-giornata/",
+    "2026/09/09/designazioni-arbitrali-serie-a-quarta-giornata-i-direttori-di-gara/",
+    "2026/09/16/ufficiale-serie-a-gli-arbitri-designati-per-la-v-giornata-massa-per-il-big-match/",
+    "2026/10/07/ufficiale-serie-a-gli-arbitri-designati-per-la-vi-giornata/",
+    "2026/10/14/ufficiale-vii-giornata-di-serie-a-tutti-gli-arbitri-designati/",
+    "2026/10/21/ufficiale-serie-a-gli-arbitri-designati-per-lviii-giornata/",
+    "2026/10/26/ufficiale-serie-a-gli-arbitri-designati-per-la-ix-giornata/",
+    "2026/10/30/ufficiale-serie-a-tutti-gli-arbitri-designati-per-la-x-giornata/",
+    "2026/11/04/ufficiale-serie-a-gli-arbitri-designati-per-dirigere-lxi-giornata/",
+    "2026/11/18/ufficiale-serie-a-gli-arbitri-designati-per-la-xii-giornata/",
+    "2026/11/26/ufficiale-serie-a-tutti-gli-arbitri-designati-per-la-xiii-giornata/",
+    "2026/12/02/ufficiale-serie-a-tutti-gli-arbitri-designati-per-la-xiv-giornata/",
+    "2026/12/10/ufficiale-serie-a-gli-arbitri-designati-per-la-xv-giornata/",
+    "2026/12/16/ufficiale-serie-a-gli-arbitri-designati-per-la-xvi-giornata/",
+]
+
+
 def napoli() -> None:
     """Árbitros de Il Napoli Online de toda la temporada frente a los que pitaron según football-data.org."""
     now = dt.datetime.now(dt.timezone.utc)
@@ -143,10 +164,11 @@ def napoli() -> None:
         if m["status"] == "FINISHED" and m["referee"]:
             real[names.canonical_team(m["home_name"], m["home_short"], known),
                  names.canonical_team(m["away_name"], m["away_short"], known)] = (m["utc"], m["referee"])
-    urls = referees.napoli_articles(now, days=170, maps=25)
+    print("NAPOLI recientes", referees.napoli_articles(now, days=14))
+    urls = [f"{referees.NAPOLI}/{p}" for p in NAPOLI_ARTICLES]
     same = read = matched = 0
     for u in urls:
-        time.sleep(1)
+        time.sleep(15)
         day = "-".join(u.split("/")[3:6])
         # solo lo que se sabía al publicarse el artículo
         hist = past + [ref for utc, ref in real.values() if utc[:10] < day]
