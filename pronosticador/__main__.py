@@ -1,4 +1,4 @@
-"""Uso: python -m pronosticador [all|update|predict|evaluate|backtest|tune|site|rivales|mejoras|alineaciones|liga|fuentes]"""
+"""Uso: python -m pronosticador [all|update|predict|evaluate|backtest|tune|site|rivales|mejoras|alineaciones|liga|fuentes|frescura]"""
 from __future__ import annotations
 
 import argparse
@@ -12,7 +12,7 @@ from . import db, pipeline
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="pronosticador")
     ap.add_argument("task", nargs="?", default="all",
-                    choices=["all", "update", "predict", "evaluate", "backtest", "tune", "site", "rivales", "mejoras", "alineaciones", "liga", "fuentes"])
+                    choices=["all", "update", "predict", "evaluate", "backtest", "tune", "site", "rivales", "mejoras", "alineaciones", "liga", "fuentes", "frescura"])
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     log = logging.getLogger("pronosticador")
@@ -38,6 +38,10 @@ def main(argv=None) -> int:
     if args.task == "fuentes":
         from . import fuentes_study
         fuentes_study.run()
+        return 0
+    if args.task == "frescura":
+        from . import frescura_study
+        frescura_study.run()
         return 0
     if args.task == "mejoras":
         import os
