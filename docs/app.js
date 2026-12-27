@@ -1,5 +1,5 @@
 "use strict";
-const APP_VERSION = "20261227a";   // igual que ?v= en index.html y que version.json
+const APP_VERSION = "20261227c";   // igual que ?v= en index.html y que version.json
 const S = { data: {}, league: "", rep: { sel: "last", market: "" } };
 const pct = (p) => (p == null ? "–" : Math.round(p * 100) + "%");
 const num = (x, d = 1) => (x == null ? "–" : Number(x).toFixed(d));
@@ -76,7 +76,8 @@ function recentTable(m) {
 }
 
 // Cuándo publica cada fuente el árbitro designado
-const REF_WHEN = { SP1: "la RFEF lo publica el jueves o el viernes", E0: "la Premier lo publica ~1 h antes" };
+const REF_WHEN = { SP1: "la RFEF lo publica el jueves o el viernes", E0: "la Premier lo publica ~1 h antes",
+  I1: "se conoce el mismo día del partido" };
 
 function renderAlerts(status) {
   const el = document.getElementById("alerts");
@@ -147,6 +148,7 @@ function card(m) {
       ${recentTable(m)}
       <h3>Marcadores</h3><table>${top}</table>
       <h3>Goles</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(g, ["0.5", "1.5", "2.5", "3.5", "4.5"])}</table>
+      ${m.league === "I1" ? `<p class="muted">En la Serie A, el más/menos 2,5 goles y el ambos marcan apenas mejoran la media de la liga en el backtest: tómalos con cautela.</p>` : ""}
       ${fh ? `<h3>Goles en la 1ª parte${perTeam(fh)}</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(fh, ["0.5", "1.5", "2.5"])}</table>` : ""}
       ${sh ? `<h3>Remates${perTeam(sh)}</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(sh, ["18.5", "20.5", "22.5", "24.5", "26.5"])}</table>` : ""}
       ${st ? `<h3>Remates a puerta${perTeam(st)}</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(st, ["6.5", "7.5", "8.5", "9.5", "10.5"])}</table>` : ""}

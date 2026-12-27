@@ -4,6 +4,8 @@
   jornada (normalmente el jueves o el viernes anterior).
 - Premier: la API pública de premierleague.com incluye el árbitro principal de cada partido en
   cuanto se anuncia (normalmente el lunes de la semana del partido).
+- Serie A: lo da Highlightly el mismo día del partido (ver highlightly.sync). Il Napoli Online rechaza las lecturas
+  desde GitHub (403) y Sportivo24 pide a veces una comprobación de navegador: no se leen.
 - Bundesliga: no se lee. La federación alemana no permite leer sus páginas con programas y el árbitro no mejora
   las tarjetas de esa liga (fuentes_study).
 
@@ -194,6 +196,45 @@ def sync_premier(con, now: dt.datetime) -> int:
                         "WHERE match_key=? AND referee IS NULL", (ref, m["match_key"]))
             n += 1
     return n
+
+
+# ---------------------------------------------------------------- Serie A
+
+# Apellidos que football-data.org escribe de otra forma ("Maria Caputi")
+SURNAMES = {"ferrieri caputi": "caputi"}
+
+
+def referee_from_surname(raw: str, known: list[str]) -> str:
+    """'DI BELLO' -> 'Marco Di Bello' y 'SACCHI J.L.' -> 'Juan Luca Sacchi', si solo puede ser uno del historial.
+
+    Si no se conoce o hay dos posibles, se deja el apellido: se muestra, pero no cambia el pronóstico.
+    """
+    toks = names.strip_accents(raw).lower().replace("'", " ").split()
+    initials = "".join(re.sub(r"[^a-z]", "", t) for t in toks if "." in t)
+    surname = [t for t in toks if "." not in t]
+    surname = SURNAMES.get(" ".join(surname), " ".join(surname)).split()
+    if not surname:
+        return raw.title()
+    counts = Counter(known)
+
+    def tk(n):
+        return names.strip_accents(n).lower().replace("'", " ").split()
+
+    cands = [n for n in counts if len(tk(n)) > len(surname) and tk(n)[-len(surname):] == surname
+             and (not initials or tk(n)[0][0] == initials[0])]
+    if len({tk(n)[0] for n in cands}) != 1:
+        return raw.title()
+    return max(cands, key=lambda n: (counts[n], n))
+
+
+def italian_referee(raw: str, known: list[str]) -> str:
+    """'Rapuano, Andrea' (Highlightly) -> 'Antonio Rapuano', como está en el historial. Si no es de los conocidos,
+    se queda tal cual."""
+    last, _, first = (x.strip() for x in raw.partition(","))
+    if first:
+        got = referee_from_surname(f"{last} {first[0]}.", known)
+        return got if got in known else f"{first} {last}"
+    return raw.strip()
 
 
 def sync(con) -> dict:

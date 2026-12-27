@@ -1,6 +1,6 @@
 # Pronosticador
 
-Pronósticos de fútbol para **LaLiga**, **Premier League** y **Bundesliga**: 1X2, marcadores, más/menos goles, ambos marcan,
+Pronósticos de fútbol para **LaLiga**, **Premier League**, **Bundesliga** y **Serie A**: 1X2, marcadores, más/menos goles, ambos marcan,
 córners, tarjetas (con árbitro) y probabilidad de expulsión. Todo gratis: GitHub Actions calcula y GitHub Pages
 publica la web (carpeta `docs/`).
 
@@ -26,7 +26,7 @@ publica la web (carpeta `docs/`).
 
 ## Ajustes manuales (solo respaldo)
 
-- `overrides/referees.csv`: `home,away,referee` con los nombres de football-data.co.uk si un árbitro no llega solo (LaLiga se lee del PDF de designaciones de la RFEF y la Premier de premierleague.com; en la Bundesliga no se usa el árbitro).
+- `overrides/referees.csv`: `home,away,referee` con los nombres de football-data.co.uk si un árbitro no llega solo (LaLiga se lee del PDF de designaciones de la RFEF y la Premier de premierleague.com; la Serie A, de Highlightly el mismo día; en la Bundesliga no se usa el árbitro).
 - `overrides/team_names.csv`: equivalencias de nombres si aparece un equipo nuevo sin mapear.
 
 ## Uso local

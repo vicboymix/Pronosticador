@@ -1,5 +1,13 @@
 [
  {
+  "date": "2026-12-27",
+  "version": null,
+  "type": "cambio",
+  "what": "Se añade la Serie A con los mismos mercados que LaLiga. Sale como beta. El árbitro designado llega de Highlightly el mismo día del partido; hasta entonces, las tarjetas usan la media de la liga.",
+  "why": "Ampliar ligas con datos comprobados. Conocer al árbitro mejora las tarjetas de la Serie A. Se descartan Il Napoli Online (rechaza las lecturas desde GitHub) y Sportivo24 (pide a veces una comprobación de navegador).",
+  "effect": "Backtest de 1.300 partidos (2023-24 a 2026-27) sin mirar el futuro: 1X2 acertado 53,5 % (mercado 55,1 %, siempre el resultado más frecuente 40,9 %). Brier de más de 9,5 córners 0,2417 frente a 0,2485 de la media de la liga; más de 4,5 tarjetas 0,2209 frente a 0,2393 (sin árbitro); con árbitro, 0,2132 → 0,2009 en 2025-26. Más de 2,5 goles 0,2493 frente a 0,2502: casi no mejora a la media."
+ },
+ {
   "date": "2026-12-22",
   "version": "1.5",
   "type": "cambio",

@@ -393,6 +393,63 @@ def test_referee_title_ignored():
     assert names.referee_key("Drazen Petrovic", "D1") == "Drazen Petrovic"
 
 
+def test_italian_surname_to_full_name():
+    from pronosticador.referees import referee_from_surname as f
+    known = ["Juan Luca Sacchi", "Marco Di Bello", "Maria Caputi", "Fabio Maresca", "Luca Rossi", "Marco Rossi"]
+    assert f("SACCHI J.L.", known) == f("SACCHI J. L.", known) == "Juan Luca Sacchi"
+    assert f("DI BELLO", known) == "Marco Di Bello"
+    assert f("MARESCA F.", known) == "Fabio Maresca"
+    assert f("FERRIERI CAPUTI", known) == "Maria Caputi"
+    assert f("ROSSI M.", known) == "Marco Rossi"
+    assert f("ROSSI", known) == "Rossi"          # hay dos: no se elige
+    assert f("MAZZONI", known) == "Mazzoni"
+
+
+def test_italian_referee_from_highlightly(tmp_path, monkeypatch):
+    from pronosticador import config, fdorg, highlightly as hl
+    monkeypatch.setattr(hl, "DIR", tmp_path / "hl")
+    monkeypatch.setattr(hl, "key", lambda: "k")
+    monkeypatch.setattr(fdorg, "past_referees", lambda *a: [{"referee": "Antonio Rapuano"}])
+    now = dt.datetime.now(dt.timezone.utc)
+    iso = lambda h: (now + dt.timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    kick, ref, state, asked = iso(5), None, "Not started", []
+
+    def get(path, budget, **p):
+        asked.append(path)
+        if path == "/matches":
+            assert p["countryCode"] == "IT"
+            return {"data": [{"id": 7, "homeTeam": {"name": "AS Roma"}, "awayTeam": {"name": "Lazio"}}]}
+        return [{"id": 7, "date": kick, "state": {"description": state}, "homeTeam": {"id": 1, "name": "AS Roma"},
+                 "awayTeam": {"id": 2, "name": "Lazio"}, "referee": {"name": ref}}]
+    monkeypatch.setattr(hl, "_get", get)
+    with db.connect(tmp_path / "t.db") as con:
+        con.execute("INSERT INTO matches (match_key, league, season, home, away, kickoff_utc, status) "
+                    "VALUES ('x','I1',2026,'Roma','Lazio',?,'TIMED')", (kick,))
+        read = lambda: con.execute("SELECT referee FROM matches").fetchone()[0]
+        hl.sync(con)
+        n = len(asked)
+        assert read() is None and "/matches/7" in asked
+        hl.sync(con)                                    # aún sin árbitro y recién preguntado: no se gasta cupo
+        assert read() is None and len(asked) == n
+        ref = "Rapuano, Andrea"
+        p = hl._match_path(7)
+        old = json.loads(p.read_text())
+        p.write_text(json.dumps({**old, "fetched_at": iso(-3)}))
+        hl.sync(con)
+        assert read() == "Antonio Rapuano"              # el nombre del historial, aunque Highlightly ponga otro de pila
+        # al terminar se vuelve a pedir, porque lo guardado era de antes del partido
+        kick, state = iso(-4), "Finished"
+        p.write_text(json.dumps({**old, "fetched_at": iso(-9)}))
+        con.execute("UPDATE matches SET kickoff_utc=?, status='FINISHED'", (kick,))
+        lists = list((tmp_path / "hl" / "lists").glob("*"))
+        lists[0].rename(lists[0].with_name(f"I1_{kick[:10]}.json")) if lists else None
+        hl.sync(con)
+        assert json.loads(p.read_text())["state"] == "Finished"
+        n = len(asked)
+        hl.sync(con)
+        assert len(asked) == n
+
+
 def test_small_changes_do_not_save_new_version(tmp_path):
     future = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
     pay = lambda p, ab=0.9, ref=None: {"fingerprint": {"p_home": p, "corners": 9.96, "abs": [ab, 1.0], "referee": ref}}

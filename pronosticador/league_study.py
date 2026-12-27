@@ -5,7 +5,7 @@
 3. Recalibración fuera de muestra.
 4. Fuentes de la temporada actual: calendario, árbitros, nombres de equipos, ESPN y Highlightly (pocas peticiones).
 
-Uso: python -m pronosticador liga   (LIGA=D1 por defecto)
+Uso: python -m pronosticador liga   (LIGA=I1 por defecto)
 """
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ from .forecast import load_params, prepare
 log = logging.getLogger(__name__)
 CANDIDATES = {
     "D1": {"fdorg": "BL1", "espn": "ger.1", "hl": "Bundesliga", "country": "DE"},
+    "I1": {"fdorg": "SA", "espn": "ita.1", "hl": "Serie A", "country": "IT"},
 }
 HL_CALLS = 8     # máximo de peticiones a Highlightly del estudio
 
@@ -132,7 +133,7 @@ def sources(lg: str, known: set[str]) -> dict:
 
 
 def run() -> None:
-    lg = os.environ.get("LIGA") or "D1"
+    lg = os.environ.get("LIGA") or "I1"
     if lg not in CANDIDATES:
         raise SystemExit(f"Liga no preparada para el estudio: {lg}")
     if os.environ.get("MEJORAS_PARTS") == "ensayo":

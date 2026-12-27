@@ -62,6 +62,13 @@ def history(league: str, download: bool = True) -> pd.DataFrame:
         rows = con.execute("SELECT season, home, away, referee FROM matches WHERE league=? AND referee IS NOT NULL",
                            (league,)).fetchall()
     stored = {(r["season"], r["home"], r["away"]): names.referee_key(r["referee"], league) for r in rows}
+    past = config.LEAGUES[league].get("past_referees", 0)
+    if past:
+        cur, known = config.season_start_year(dt.date.today()), set(h["home"]) | set(h["away"])
+        for r in fdorg.past_referees(league, config.LEAGUES[league]["fdorg"], [cur - k for k in range(1, past + 1)]):
+            k = (r["season"], names.canonical_team(r["home"], r["home_short"], known),
+                 names.canonical_team(r["away"], r["away_short"], known))
+            stored.setdefault(k, names.referee_key(r["referee"], league))
     if stored:
         keys = list(zip(h["season"], h["home"], h["away"]))
         h["ref_key"] = [rk if rk else stored.get(k) for rk, k in zip(h["ref_key"], keys)]
@@ -872,7 +879,8 @@ def build_site(status: dict | None = None) -> None:
     p = config.DATA_DIR / "backtest_summary.json"
     if p.exists():
         bt = json.loads(p.read_text())
-    leagues = {k: {"name": v["name"], "flag": v["flag"]} for k, v in {**config.LEAGUES, **config.CUPS}.items()}
+    leagues = {k: {"name": v["name"] + (" (beta)" if v.get("beta") else ""), "flag": v["flag"]}
+               for k, v in {**config.LEAGUES, **config.CUPS}.items()}
     _dump("upcoming.json", {"generated_at": _iso(now), "leagues": leagues, "matches": upcoming,
                             **({"value": value_day, "value_rules": {"min_edge": value.MIN_EDGE, "min_prob": value.MIN_PROB,
                                                                     "max_price": value.MAX_PRICE}} if config.VALUE_ENABLED else {})})
@@ -901,8 +909,8 @@ def build_site(status: dict | None = None) -> None:
 
 # Cuánto antes del inicio debería estar ya el árbitro: la RFEF publica las designaciones el jueves o el
 # viernes; premierleague.com solo lo da ~1 h antes, así que en la Premier solo se avisa
-# en la última pasada.
-REF_ALERT_MIN = {"SP1": 24 * 60, "E0": 30}
+# en la última pasada. En la Serie A se conoce horas antes.
+REF_ALERT_MIN = {"SP1": 24 * 60, "E0": 30, "I1": 30}
 STALE_HISTORY_DAYS = 10
 DUMP_ALERT_MB = 60
 # Pasadas seguidas sin poder leer los árbitros de una liga para avisar: un fallo suelto se arregla solo en

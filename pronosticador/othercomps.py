@@ -24,6 +24,8 @@ COMPS = {
     "eng.charity": "Community Shield",
     "ger.dfb_pokal": "Copa de Alemania",
     "ger.super_cup": "Supercopa de Alemania",
+    "ita.coppa_italia": "Copa de Italia",
+    "ita.super_cup": "Supercopa de Italia",
     "uefa.europa": "Europa League",
     "uefa.europa.conf": "Conference League",
 }
