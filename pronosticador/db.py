@@ -22,7 +22,6 @@ CREATE TABLE IF NOT EXISTS matches (
     status      TEXT,
     referee     TEXT,
     referee_source TEXT,
-    referee_credit TEXT,                    -- JSON {source, author, url} si la fuente pide que se la cite
     hg INTEGER, ag INTEGER,
     updated_at  TEXT
 );
@@ -122,7 +121,7 @@ def connect(path=None):
 
 
 MIGRATIONS = {"outcomes": ["hs", "as_", "hst", "ast", "hthg", "htag", "hxg REAL", "axg REAL"],
-              "matches": ["stage TEXT", "referee_credit TEXT"]}
+              "matches": ["stage TEXT"]}
 
 
 def _migrate(con) -> None:

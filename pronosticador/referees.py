@@ -4,10 +4,8 @@
   jornada (normalmente el jueves o el viernes anterior).
 - Premier: la API pública de premierleague.com incluye el árbitro principal de cada partido en
   cuanto se anuncia (normalmente el lunes de la semana del partido).
-- Serie A: apagado (NAPOLI_ENABLED). Il Napoli Online publica en un artículo los 10 árbitros de cada jornada, entre
-  1 y 3 días antes, y la lectura acierta 159 de 159, pero desde el 27-12-2026 su web rechaza (403) las peticiones
-  de GitHub. No se insiste ni se rodea: solo se enciende si el periódico lo autoriza.
-  Sus textos tienen licencia CC BY 2.5: se guarda autor y enlace para citarlos en la web.
+- Serie A: lo da Highlightly el mismo día del partido (ver highlightly.sync). Il Napoli Online rechaza las lecturas
+  desde GitHub (403) y Sportivo24 pide a veces una comprobación de navegador: no se leen.
 - Bundesliga: no se lee. La federación alemana no permite leer sus páginas con programas y el árbitro no mejora
   las tarjetas de esa liga (fuentes_study).
 
@@ -18,7 +16,6 @@ from __future__ import annotations
 
 import datetime as dt
 import difflib
-import html
 import io
 import json
 import logging
@@ -29,7 +26,7 @@ from zoneinfo import ZoneInfo
 
 import requests
 
-from . import config, fdorg, names
+from . import config, names
 
 log = logging.getLogger(__name__)
 UA = {"User-Agent": "Mozilla/5.0 (pronosticador personal)"}
@@ -201,96 +198,10 @@ def sync_premier(con, now: dt.datetime) -> int:
     return n
 
 
-# ---------------------------------------------------------------- Serie A (Il Napoli Online)
+# ---------------------------------------------------------------- Serie A
 
-NAPOLI = "https://www.ilnapolionline.com"
-NAPOLI_SOURCE = "ilnapolionline"
-NAPOLI_ENABLED = False
 # Apellidos que football-data.org escribe de otra forma ("Maria Caputi")
-NAP_SURNAMES = {"ferrieri caputi": "caputi"}
-NAP_PAUSE = 3      # segundos entre peticiones: con muchas seguidas responde 429
-NAP_EVERY_H = 6    # una lectura cada 6 h como mucho: los árbitros salen entre 1 y 3 días antes
-NAP_BLOCK_H = 24   # si responde 403 o 429 no se vuelve a preguntar en un día
-# Mapas del sitio y no su buscador ni su API: robots.txt no permite estos últimos
-_NAP_SLUG = re.compile(r"/(\d{4})/(\d{2})/(\d{2})/(?=[^/]*serie-a(?:-|/))(?=[^/]*arbitr)(?=[^/]*designa)(?=[^/]*giornata)[^/]+/$")
-_NAP_WHEN = re.compile(r"\s+(?:luned|marted|mercoled|gioved|venerd|sabato|domenica|ore\b|h\.|\d).*$", re.I)
-_NAP_ASSIST = re.compile(r"^(?:IV|VAR|AVAR|Assistenti)\b", re.I)
-
-
-def _nap_wait(now: dt.datetime) -> str | None:
-    """Motivo para no preguntar ahora: ya se leyó hace poco o la web ha pedido parar."""
-    p = DIR / "ilnapolionline.json"
-    st = json.loads(p.read_text()) if p.exists() else {}
-    if st.get("blocked_until", "") > now.strftime(FMT):
-        return "blocked"
-    if st.get("last", "") > (now - dt.timedelta(hours=NAP_EVERY_H)).strftime(FMT):
-        return "recent"
-    return None
-
-
-def _nap_note(now: dt.datetime, blocked: bool) -> None:
-    DIR.mkdir(parents=True, exist_ok=True)
-    until = (now + dt.timedelta(hours=NAP_BLOCK_H)).strftime(FMT) if blocked else ""
-    (DIR / "ilnapolionline.json").write_text(json.dumps({"last": now.strftime(FMT), "blocked_until": until}))
-
-
-def _nap_get(url: str) -> str:
-    r = requests.get(url, headers=UA, timeout=30)
-    r.raise_for_status()
-    return r.text
-
-
-def napoli_articles(now: dt.datetime, days: int = DAYS_AHEAD) -> list[str]:
-    """Artículos recientes con las designaciones de una jornada de la Serie A, del más antiguo al más nuevo."""
-    index = re.findall(r"<loc>\s*([^<\s]*/post-sitemap(\d*)\.xml)", _nap_get(f"{NAPOLI}/sitemap_index.xml"))
-    if not index:
-        raise ValueError("Il Napoli Online: el mapa del sitio no trae artículos")
-    out = set()
-    since = (now - dt.timedelta(days=days)).strftime("%Y/%m/%d")
-    # el más nuevo; si acaba de empezar y no llega a los días que se buscan, también el anterior
-    for url, _ in sorted(index, key=lambda x: int(x[1] or 1), reverse=True)[:2]:
-        time.sleep(NAP_PAUSE)
-        locs = re.findall(r"<loc>\s*([^<\s]+)", _nap_get(url))
-        for loc in locs:
-            m = _NAP_SLUG.search(loc)
-            if m and loc.startswith(NAPOLI + "/") and \
-                    0 <= (now.date() - dt.date(*map(int, m.groups()))).days <= days:
-                out.add(loc)
-        posted = [m.group(1) for m in (re.search(r"/(\d{4}/\d\d/\d\d)/", x) for x in locs) if m]
-        if posted and min(posted) <= since:
-            break
-    return sorted(out)
-
-
-def parse_napoli(page: str, teams: set[str]) -> dict:
-    """Artículo -> {author, matches: [{home, away, referee}]}.
-
-    Cada partido empieza por "LOCAL – VISITANTE" y el árbitro es la primera persona que se nombra: "Arbitro: Guida"
-    o una línea en mayúsculas ("DI BELLO"), siempre antes de los asistentes. Lo que no encaja se descarta.
-    """
-    author = re.search(r'"author":\s*\{"name":\s*"([^"]+)"', page)
-    start = re.search(r'<div[^>]*class="[^"]*entry-content[^"]*"[^>]*>', page)
-    body = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", page[start.end():] if start else "")
-    lines = [re.sub(r"\s+", " ", x).strip() for x in html.unescape(re.sub(r"<[^>]+>", "\n", body)).splitlines()]
-    out, cur = [], None
-    for ln in (x for x in lines if x):
-        parts = [p.strip() for p in re.split(r"\s*[–—-]\s*", ln)]
-        if len(parts) >= 2:
-            home, away = (names.match_known(_NAP_WHEN.sub("", p), None, teams) for p in parts[:2])
-            if home and away and home != away:
-                cur = {"home": home, "away": away, "referee": None}
-                out.append(cur)
-                continue
-        if cur is None or cur["referee"]:
-            continue
-        if _NAP_ASSIST.match(ln) or (len(parts) == 2 and ln == ln.upper() and not re.search(r"\d", ln)):
-            cur = None      # ya van los asistentes y no se ha visto al árbitro: mejor ninguno que uno equivocado
-            continue
-        m = re.match(r"^Arbitro\s*:\s*(.+)$", ln, re.I)
-        name = re.sub(r"\s*\(.*$", "", m.group(1) if m else ln).strip()
-        if name and not re.search(r"\d", name) and len(name.split()) <= 4 and (m or (name == name.upper() and len(name) > 2)):
-            cur["referee"] = name
-    return {"author": html.unescape(author.group(1)) if author else None, "matches": [x for x in out if x["referee"]]}
+SURNAMES = {"ferrieri caputi": "caputi"}
 
 
 def referee_from_surname(raw: str, known: list[str]) -> str:
@@ -301,7 +212,7 @@ def referee_from_surname(raw: str, known: list[str]) -> str:
     toks = names.strip_accents(raw).lower().replace("'", " ").split()
     initials = "".join(re.sub(r"[^a-z]", "", t) for t in toks if "." in t)
     surname = [t for t in toks if "." not in t]
-    surname = NAP_SURNAMES.get(" ".join(surname), " ".join(surname)).split()
+    surname = SURNAMES.get(" ".join(surname), " ".join(surname)).split()
     if not surname:
         return raw.title()
     counts = Counter(known)
@@ -316,53 +227,20 @@ def referee_from_surname(raw: str, known: list[str]) -> str:
     return max(cands, key=lambda n: (counts[n], n))
 
 
-def sync_napoli(con, now: dt.datetime) -> int:
-    pending = con.execute("SELECT * FROM matches WHERE league='I1' AND referee IS NULL AND kickoff_utc > ? "
-                          "AND kickoff_utc < ?", (now.strftime(FMT), (now + dt.timedelta(days=5)).strftime(FMT))
-                          ).fetchall()
-    if not pending:
-        return 0
-    wait = _nap_wait(now)
-    if wait == "blocked":
-        raise ValueError("Il Napoli Online ha rechazado la lectura; se espera un día para volver a preguntar")
-    if wait:
-        return 0
-    teams = {r[0] for r in con.execute("SELECT home FROM matches WHERE league='I1' "
-                                      "UNION SELECT away FROM matches WHERE league='I1'")}
-    known = [r[0] for r in con.execute("SELECT referee FROM matches WHERE league='I1' AND referee IS NOT NULL "
-                                       "AND referee_source='football-data.org'")]
-    meta, cur = config.LEAGUES["I1"], config.season_start_year(now.date())
-    known += [r["referee"] for r in fdorg.past_referees("I1", meta["fdorg"],
-                                                        [cur - k for k in range(1, meta["past_referees"] + 1)])]
-    by_teams = {(p["home"], p["away"]): p for p in pending}
-    found = {}
-    try:
-        pages = []
-        for url in napoli_articles(now):
-            time.sleep(NAP_PAUSE)
-            pages.append((url, _nap_get(url)))
-    except requests.HTTPError as e:
-        _nap_note(now, e.response is not None and e.response.status_code in (403, 429))
-        raise
-    _nap_note(now, False)
-    for url, page in pages:
-        art = parse_napoli(page, teams)
-        for d in art["matches"]:
-            if (d["home"], d["away"]) in by_teams:      # si hay dos artículos, vale el más nuevo
-                found[d["home"], d["away"]] = (referee_from_surname(d["referee"], known),
-                                               {"source": "Il Napoli Online", "author": art["author"], "url": url})
-    for k, (ref, credit) in found.items():
-        con.execute("UPDATE matches SET referee=?, referee_source=?, referee_credit=? WHERE match_key=? "
-                    "AND referee IS NULL", (ref, NAPOLI_SOURCE, json.dumps(credit, ensure_ascii=False),
-                                            by_teams[k]["match_key"]))
-    return len(found)
+def italian_referee(raw: str, known: list[str]) -> str:
+    """'Rapuano, Andrea' (Highlightly) -> 'Antonio Rapuano', como está en el historial. Si no es de los conocidos,
+    se queda tal cual."""
+    last, _, first = (x.strip() for x in raw.partition(","))
+    if first:
+        got = referee_from_surname(f"{last} {first[0]}.", known)
+        return got if got in known else f"{first} {last}"
+    return raw.strip()
 
 
 def sync(con) -> dict:
     now = dt.datetime.now(dt.timezone.utc)
     out = {}
-    for name, fn in (("SP1", sync_rfef), ("E0", sync_premier),
-                     *([("I1", sync_napoli)] if NAPOLI_ENABLED else [])):
+    for name, fn in (("SP1", sync_rfef), ("E0", sync_premier)):
         try:
             out[name] = fn(con, now)
         except Exception as e:  # noqa: BLE001

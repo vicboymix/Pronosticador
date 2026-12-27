@@ -800,10 +800,7 @@ def build_site(status: dict | None = None) -> None:
                               (m["match_key"],)).fetchone()
             upcoming.append({"checked_at": chk[0] if chk else None,"key": m["match_key"], "league": m["league"], "kickoff": m["kickoff_utc"],
                              "matchday": m["matchday"], "home": m["home"], "away": m["away"],
-                             "referee": m["referee"],
-                             "referee_credit": json.loads(m["referee_credit"])
-                             if m["referee_credit"] and m["referee_source"] == referees.NAPOLI_SOURCE else None,
-                             "versions": n_versions,
+                             "referee": m["referee"], "versions": n_versions,
                              "frozen_at": p["created_at"], "prediction": _round_tree(pay),
                              "odds": _round_tree([_odds_out(v) for v in match_value(con, m, pay, blends)])
                              if config.VALUE_ENABLED else []})
@@ -882,7 +879,8 @@ def build_site(status: dict | None = None) -> None:
     p = config.DATA_DIR / "backtest_summary.json"
     if p.exists():
         bt = json.loads(p.read_text())
-    leagues = {k: {"name": v["name"] + (" (beta)" if v.get("beta") else ""), "flag": v["flag"]} for k, v in {**config.LEAGUES, **config.CUPS}.items()}
+    leagues = {k: {"name": v["name"] + (" (beta)" if v.get("beta") else ""), "flag": v["flag"]}
+               for k, v in {**config.LEAGUES, **config.CUPS}.items()}
     _dump("upcoming.json", {"generated_at": _iso(now), "leagues": leagues, "matches": upcoming,
                             **({"value": value_day, "value_rules": {"min_edge": value.MIN_EDGE, "min_prob": value.MIN_PROB,
                                                                     "max_price": value.MAX_PRICE}} if config.VALUE_ENABLED else {})})
@@ -911,8 +909,8 @@ def build_site(status: dict | None = None) -> None:
 
 # Cuánto antes del inicio debería estar ya el árbitro: la RFEF publica las designaciones el jueves o el
 # viernes; premierleague.com solo lo da ~1 h antes, así que en la Premier solo se avisa
-# en la última pasada. En la Serie A no hay fuente fija antes del partido.
-REF_ALERT_MIN = {"SP1": 24 * 60, "E0": 30}
+# en la última pasada. En la Serie A se conoce horas antes.
+REF_ALERT_MIN = {"SP1": 24 * 60, "E0": 30, "I1": 30}
 STALE_HISTORY_DAYS = 10
 DUMP_ALERT_MB = 60
 # Pasadas seguidas sin poder leer los árbitros de una liga para avisar: un fallo suelto se arregla solo en
@@ -939,7 +937,7 @@ def alerts(con, now: dt.datetime, upd: dict) -> list[dict]:
         for r in rows:
             out.append({"level": "warn", "kind": "referee", "league": lg, "kickoff": r["kickoff_utc"],
                         "text": f"Falta el árbitro del {r['home']} - {r['away']} ({names_[lg]})."})
-    src = {"SP1": "la RFEF", "E0": "premierleague.com", "I1": "Il Napoli Online"}
+    src = {"SP1": "la RFEF", "E0": "premierleague.com"}
     for lg, fails in (upd.get("referee_fails") or {}).items():
         if fails >= REF_FAILS_ALERT:
             out.append({"level": "error", "kind": "source", "league": lg,

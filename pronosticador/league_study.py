@@ -14,14 +14,13 @@ import json
 import logging
 import math
 import os
-import time
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 import pandas as pd
 
-from . import config, espn_stats, fdcouk, fdorg, highlightly, names, referees
+from . import config, espn_stats, fdcouk, fdorg, highlightly, names
 from .evaluation import fit_calibration, match_metrics, outcome_1x2, result_dict, summarize, walk_forward
 from .forecast import load_params, prepare
 
@@ -133,37 +132,6 @@ def sources(lg: str, known: set[str]) -> dict:
     return out
 
 
-def sportivo() -> None:
-    import html
-    import re
-    import requests
-
-    def lines(x):
-        x = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", x)
-        return [t for t in (re.sub(r"\s+", " ", y).strip() for y in html.unescape(re.sub(r"<[^>]+>", "\n", x)).splitlines()) if t]
-
-    def get(path):
-        time.sleep(8)
-        r = requests.get("https://www.sportivo24.it" + path, headers=referees.UA, timeout=30)
-        print("SP", r.status_code, path)
-        r.raise_for_status()
-        if "One moment, please" in r.text[:3000]:
-            raise SystemExit(print("SP comprobacion de navegador: no se sigue") or 0)
-        return r.text
-    print("SP robots", get("/robots.txt")[:1500])
-    print("SP disclaimer", [x for x in lines(get("/disclaimer/")) if len(x) > 60][:12])
-    page = get("/designazioni-arbitrali/")
-    links = list(dict.fromkeys(re.findall(r'href="([^"]*/serie-a/[^"]*)"', page)))
-    print("SP enlaces", json.dumps(links))
-    arts = [x for x in links if re.search(r"/\d+-", x)]
-    for u in (arts[0], arts[len(arts) // 2], arts[-1]):
-        t = get(u.replace("https://www.sportivo24.it", ""))
-        print("SP meta", re.findall(r'"(?:author|datePublished)"[^}]{0,150}', t)[:4], re.findall(r'<(?:div|article|section)[^>]*(?:article|content|body)[^>]*>', t)[:15])
-        k = t.upper().find("AVAR")
-        print("SP html", json.dumps(t[max(0, k - 1500):k + 1200]))
-        print("SP lineas", json.dumps(lines(t), ensure_ascii=False)[:9000])
-
-
 def run() -> None:
     lg = os.environ.get("LIGA") or "I1"
     if lg not in CANDIDATES:
@@ -181,9 +149,6 @@ def run() -> None:
         ms = [m for m in up["matches"] if m["league"] == lg]
         print("ENSAYO partidos", len(ms), "avisos", json.loads((config.SITE_DATA_DIR / "status.json").read_text())["alerts"])
         print("ENSAYO json", json.dumps(ms[:3], ensure_ascii=False))
-        return
-    if os.environ.get("MEJORAS_PARTS") == "sportivo":
-        sportivo()
         return
     if os.environ.get("MEJORAS_PARTS") == "tarjetas":
         # ¿mejora las tarjetas conocer el árbitro? Con el histórico completo de la app, con y sin él

@@ -14,7 +14,7 @@ import time
 import pandas as pd
 import requests
 
-from . import config, names
+from . import config, fdorg, names, referees
 
 log = logging.getLogger(__name__)
 BASE = "https://soccer.highlightly.net"
@@ -124,6 +124,32 @@ def match_detail(mid, budget: Budget, refresh: bool = False) -> dict | None:
     return out
 
 
+def _fetched(mid) -> str:
+    p = _match_path(mid)
+    return json.loads(p.read_text()).get("fetched_at", "") if p.exists() else ""
+
+
+def _before(mid, kickoff: str) -> bool:
+    """El detalle guardado se pidió antes del partido (para ver el árbitro): faltan las estadísticas."""
+    at = _fetched(mid)
+    return bool(at) and at[:19] < kickoff[:19]
+
+
+def _ask_again(mid, kickoff: str, now: dt.datetime) -> bool:
+    """Mientras no salga el árbitro se pregunta cada 2 h, y siempre en la última hora, para no gastar el cupo."""
+    at = _fetched(mid)
+    return not at or at[:19] < (now - dt.timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%S") or \
+        kickoff < (now + dt.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _known_referees(con, lg: str, now: dt.datetime) -> list[str]:
+    meta, cur = config.LEAGUES[lg], config.season_start_year(now.date())
+    return [r[0] for r in con.execute("SELECT referee FROM matches WHERE league=? AND "
+                                      "referee_source='football-data.org'", (lg,))] + \
+        [r["referee"] for r in fdorg.past_referees(lg, meta["fdorg"],
+                                                   [cur - k for k in range(1, meta.get("past_referees", 0) + 1)])]
+
+
 def referee_name(raw: str | None) -> str | None:
     """'Soto Grado, Cesar' -> 'Cesar Soto Grado'."""
     if not raw:
@@ -156,12 +182,12 @@ def sync(con, budget: Budget | None = None) -> dict:
                 return it
         return None
 
-    # 1) Árbitro designado: LaLiga en las próximas 36 h y Serie A en las próximas 2 h (no tiene otra fuente previa)
+    # 1) Árbitro designado: LaLiga en las próximas 36 h y Serie A en las próximas 9 h (lo da el mismo día)
     soon = con.execute("SELECT * FROM matches WHERE referee IS NULL AND kickoff_utc > ? AND kickoff_utc < "
                        "CASE league WHEN 'SP1' THEN ? WHEN 'I1' THEN ? END ORDER BY league DESC, kickoff_utc",
                        (now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                         (now + dt.timedelta(hours=36)).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                        (now + dt.timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+                        (now + dt.timedelta(hours=9)).strftime("%Y-%m-%dT%H:%M:%SZ"))
                        ).fetchall()
     for m in soon:
         lg, known = m["league"], known_for(m["league"])
@@ -174,8 +200,12 @@ def sync(con, budget: Budget | None = None) -> dict:
             log.info("Highlightly: %s - %s (%s) no aparece en su lista", m["home"], m["away"], m["kickoff_utc"])
             stats["referee_not_listed"] += 1
             continue
+        if lg == "I1" and not _ask_again(it["id"], m["kickoff_utc"], now):
+            continue
         d = match_detail(it["id"], budget, refresh=True)
         ref = referee_name(d.get("referee")) if d else None
+        if ref and lg == "I1":
+            ref = referees.italian_referee(d["referee"], _known_referees(con, lg, now))
         if not ref:
             log.info("Highlightly: %s - %s aún sin árbitro", m["home"], m["away"])
             stats["referee_not_yet"] += 1
@@ -197,12 +227,12 @@ def sync(con, budget: Budget | None = None) -> dict:
             lp = _list_path(lg, date)
             if lp.exists():
                 it = find(lg, date, m["home"], m["away"], known)
-                if it and _match_path(it["id"]).exists():
+                if it and _match_path(it["id"]).exists() and not _before(it["id"], m["kickoff_utc"]):
                     continue
             it = find(lg, date, m["home"], m["away"], known)
             if not it:
                 continue
-            d = match_detail(it["id"], budget)
+            d = match_detail(it["id"], budget, refresh=_before(it["id"], m["kickoff_utc"]))
             if d:
                 stats["details"] += 1
                 ref = referee_name(d.get("referee"))

@@ -1,5 +1,5 @@
 "use strict";
-const APP_VERSION = "20261227b";   // igual que ?v= en index.html y que version.json
+const APP_VERSION = "20261227c";   // igual que ?v= en index.html y que version.json
 const S = { data: {}, league: "", rep: { sel: "last", market: "" } };
 const pct = (p) => (p == null ? "–" : Math.round(p * 100) + "%");
 const num = (x, d = 1) => (x == null ? "–" : Number(x).toFixed(d));
@@ -77,7 +77,7 @@ function recentTable(m) {
 
 // Cuándo publica cada fuente el árbitro designado
 const REF_WHEN = { SP1: "la RFEF lo publica el jueves o el viernes", E0: "la Premier lo publica ~1 h antes",
-  I1: "puede no conocerse antes del partido" };
+  I1: "se conoce el mismo día del partido" };
 
 function renderAlerts(status) {
   const el = document.getElementById("alerts");
@@ -105,9 +105,6 @@ function card(m) {
   if (ctx.europe_home) tags.push("Local con semana europea");
   if (ctx.europe_away) tags.push("Visitante con semana europea");
   let ref = p.referee_name ? `Árbitro: ${esc(p.referee_name)}` : m.league === "D1" ? "Tarjetas sin tener en cuenta al árbitro" : `Árbitro pendiente${REF_WHEN[m.league] ? " (" + REF_WHEN[m.league] + ")" : ""}`;
-  const rc = m.referee_credit;
-  if (p.referee_name && rc && /^https:\/\/www\.ilnapolionline\.com\//.test(rc.url || ""))
-    ref += ` (<a href="${esc(rc.url)}" target="_blank" rel="noopener">${esc(rc.source)}${rc.author ? ", " + esc(rc.author) : ""}</a>)`;
   if (p.referee_name && k && k.referee_avg != null) ref += ` · media ${num(k.referee_avg)} tarjetas (liga ${num(k.league_avg)})`;
   if (ab) {
     const nh = ab.home.filter((x) => x.chance < 75).length, na = ab.away.filter((x) => x.chance < 75).length;

@@ -393,29 +393,7 @@ def test_referee_title_ignored():
     assert names.referee_key("Drazen Petrovic", "D1") == "Drazen Petrovic"
 
 
-NAPOLI_PAGE = """<script>{"author":{"name":"Autora Prueba","@id":"x"}}</script><p>MILAN – ROMA</p><p>FUERA</p>
-<div class="post entry-content"><p>Factory della Comunicazione</p>
-<p><strong>TORINO – MONZA Venerdì 23/10 h. 20.45</strong></p><p>Factory della Comunicazione</p><p>ZANOTTI</p>
-<p>LO CICERO – LAGHEZZA</p><p>IV: MASSA</p>
-<p>LAZIO – INTER</p><p>Sabato 24/10 h. 15.00</p><p>SACCHI J.L.</p><p>A – B</p><p>VAR: VOLPI</p>
-<p>COMO &#8211; ROMA h. 12.30</p><p>Arbitro: Di Bello</p><p>Assistenti: C &#8211; D</p>
-<p>MILAN – PARMA domenica 25/10</p><p>MORO – CORTESE</p><p>IV: COLLU</p><p>VAR: FABBRI</p>
-<p>LECCE – GENOA</p><p>MARCENARO (<a>foto</a>)</p><p>AVAR: X</p></div>"""
-
-
-def test_napoli_article_parse():
-    from pronosticador import referees
-    teams = {"Torino", "Monza", "Lazio", "Inter", "Como", "Roma", "Milan", "Parma", "Lecce", "Genoa"}
-    art = referees.parse_napoli(NAPOLI_PAGE, teams)
-    assert art["author"] == "Autora Prueba"
-    # Milan - Parma no trae árbitro: no se confunde con un asistente ni con el cuarto
-    assert [(m["home"], m["away"], m["referee"]) for m in art["matches"]] == [
-        ("Torino", "Monza", "ZANOTTI"), ("Lazio", "Inter", "SACCHI J.L."), ("Como", "Roma", "Di Bello"),
-        ("Lecce", "Genoa", "MARCENARO")]
-    assert referees.parse_napoli("<html>otra cosa</html>", teams)["matches"] == []
-
-
-def test_napoli_surname_to_full_name():
+def test_italian_surname_to_full_name():
     from pronosticador.referees import referee_from_surname as f
     known = ["Juan Luca Sacchi", "Marco Di Bello", "Maria Caputi", "Fabio Maresca", "Luca Rossi", "Marco Rossi"]
     assert f("SACCHI J.L.", known) == f("SACCHI J. L.", known) == "Juan Luca Sacchi"
@@ -427,51 +405,49 @@ def test_napoli_surname_to_full_name():
     assert f("MAZZONI", known) == "Mazzoni"
 
 
-def test_napoli_sync_saves_credit(tmp_path, monkeypatch):
-    from pronosticador import fdorg, referees
-    base = "https://www.ilnapolionline.com"
-    url = f"{base}/2026/10/21/ufficiale-serie-a-gli-arbitri-designati-per-la-viii-giornata/"
-    pages = {f"{base}/sitemap_index.xml": f"<loc>{base}/post-sitemap9.xml</loc>",
-             f"{base}/post-sitemap9.xml": "".join(f"<loc>{u}</loc>" for u in (
-                 url.replace("/10/21/", "/08/21/"), url, url.replace("serie-a", "serie-b"),
-                 url.replace("www.", "otra."))),
-             url: NAPOLI_PAGE}
-    monkeypatch.setattr(referees, "_nap_get", pages.__getitem__)      # cualquier otra página daría error
-    monkeypatch.setattr(referees, "NAP_PAUSE", 0)
-    monkeypatch.setattr(referees, "DIR", tmp_path / "ref")
-    monkeypatch.setattr(fdorg, "past_referees", lambda *a: [{"referee": "Juan Luca Sacchi"}])
-    now = dt.datetime(2026, 10, 22, tzinfo=dt.timezone.utc)
-    with db.connect(tmp_path / "t.db") as con:
-        for h, a, ref in (("Lazio", "Inter", None), ("Torino", "Monza", "Ya Puesto"), ("Milan", "Parma", None)):
-            con.execute("INSERT INTO matches (match_key, league, season, home, away, kickoff_utc, referee) "
-                        "VALUES (?,?,?,?,?,?,?)", (h, "I1", 2026, h, a, "2026-10-24T13:00:00Z", ref))
-        assert referees.sync_napoli(con, now) == 1
-        got = {r["home"]: r for r in con.execute("SELECT * FROM matches")}
-        assert got["Lazio"]["referee"] == "Juan Luca Sacchi"
-        assert json.loads(got["Lazio"]["referee_credit"]) == {"source": "Il Napoli Online",
-                                                              "author": "Autora Prueba", "url": url}
-        assert got["Torino"]["referee"] == "Ya Puesto" and got["Milan"]["referee"] is None
-        # se acaba de leer: no se vuelve a preguntar
-        con.execute("UPDATE matches SET referee=NULL")
-        assert referees.sync_napoli(con, now) == 0
-        # si la web lo rechaza, se para un día entero y el fallo queda anotado
-        import requests
-        bad = requests.Response()
-        bad.status_code, calls = 403, []
+def test_italian_referee_from_highlightly(tmp_path, monkeypatch):
+    from pronosticador import config, fdorg, highlightly as hl
+    monkeypatch.setattr(hl, "DIR", tmp_path / "hl")
+    monkeypatch.setattr(hl, "key", lambda: "k")
+    monkeypatch.setattr(fdorg, "past_referees", lambda *a: [{"referee": "Antonio Rapuano"}])
+    now = dt.datetime.now(dt.timezone.utc)
+    iso = lambda h: (now + dt.timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    kick, ref, state, asked = iso(5), None, "Not started", []
 
-        def refuse(u):
-            calls.append(u)
-            raise requests.HTTPError("403", response=bad)
-        monkeypatch.setattr(referees, "_nap_get", refuse)
-        for h in (7, 10, 30):
-            with pytest.raises((requests.HTTPError, ValueError)):
-                referees.sync_napoli(con, now + dt.timedelta(hours=h))
-        assert len(calls) == 1
-        assert con.execute("SELECT COUNT(*) FROM matches WHERE referee IS NOT NULL").fetchone()[0] == 0
-        # sin partidos pendientes no se pide ninguna página
-        con.execute("UPDATE matches SET referee='X'")
-        monkeypatch.setattr(referees, "_nap_get", None)
-        assert referees.sync_napoli(con, now) == 0
+    def get(path, budget, **p):
+        asked.append(path)
+        if path == "/matches":
+            assert p["countryCode"] == "IT"
+            return {"data": [{"id": 7, "homeTeam": {"name": "AS Roma"}, "awayTeam": {"name": "Lazio"}}]}
+        return [{"id": 7, "date": kick, "state": {"description": state}, "homeTeam": {"id": 1, "name": "AS Roma"},
+                 "awayTeam": {"id": 2, "name": "Lazio"}, "referee": {"name": ref}}]
+    monkeypatch.setattr(hl, "_get", get)
+    with db.connect(tmp_path / "t.db") as con:
+        con.execute("INSERT INTO matches (match_key, league, season, home, away, kickoff_utc, status) "
+                    "VALUES ('x','I1',2026,'Roma','Lazio',?,'TIMED')", (kick,))
+        read = lambda: con.execute("SELECT referee FROM matches").fetchone()[0]
+        hl.sync(con)
+        n = len(asked)
+        assert read() is None and "/matches/7" in asked
+        hl.sync(con)                                    # aún sin árbitro y recién preguntado: no se gasta cupo
+        assert read() is None and len(asked) == n
+        ref = "Rapuano, Andrea"
+        p = hl._match_path(7)
+        old = json.loads(p.read_text())
+        p.write_text(json.dumps({**old, "fetched_at": iso(-3)}))
+        hl.sync(con)
+        assert read() == "Antonio Rapuano"              # el nombre del historial, aunque Highlightly ponga otro de pila
+        # al terminar se vuelve a pedir, porque lo guardado era de antes del partido
+        kick, state = iso(-4), "Finished"
+        p.write_text(json.dumps({**old, "fetched_at": iso(-9)}))
+        con.execute("UPDATE matches SET kickoff_utc=?, status='FINISHED'", (kick,))
+        lists = list((tmp_path / "hl" / "lists").glob("*"))
+        lists[0].rename(lists[0].with_name(f"I1_{kick[:10]}.json")) if lists else None
+        hl.sync(con)
+        assert json.loads(p.read_text())["state"] == "Finished"
+        n = len(asked)
+        hl.sync(con)
+        assert len(asked) == n
 
 
 def test_small_changes_do_not_save_new_version(tmp_path):

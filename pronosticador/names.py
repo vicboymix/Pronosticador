@@ -78,7 +78,7 @@ ALIASES = {
     "borussia m gladbach": "M'gladbach", "monchengladbach": "M'gladbach", "gladbach": "M'gladbach",
     "bayern": "Bayern Munich", "leverkusen": "Leverkusen", "leipzig": "RB Leipzig", "dortmund": "Dortmund",
     "frankfurt": "Ein Frankfurt",
-    # Serie A (nombres de football-data.org, ESPN, Highlightly e Il Napoli Online)
+    # Serie A (nombres de football-data.org, ESPN y Highlightly)
     "internazionale milano": "Inter", "inter": "Inter", "inter milan": "Inter", "roma": "Roma", "lazio": "Lazio",
     "fiorentina": "Fiorentina", "acf fiorentina": "Fiorentina", "bologna": "Bologna", "torino": "Torino",
     "udinese": "Udinese", "udinese calcio": "Udinese", "genoa": "Genoa", "genoa cfc": "Genoa",
