@@ -386,3 +386,66 @@ def test_corners_use_shots():
 def test_referee_title_ignored():
     assert names.referee_key("Dr. Robin Braun", "D1") == names.referee_key("Robin Braun", "D1") == "Robin Braun"
     assert names.referee_key("Drazen Petrovic", "D1") == "Drazen Petrovic"
+
+
+NAPOLI_PAGE = """<script>{"author":{"name":"Autora Prueba","@id":"x"}}</script><p>MILAN – ROMA</p><p>FUERA</p>
+<div class="post entry-content"><p>Factory della Comunicazione</p>
+<p><strong>TORINO – MONZA Venerdì 23/10 h. 20.45</strong></p><p>Factory della Comunicazione</p><p>ZANOTTI</p>
+<p>LO CICERO – LAGHEZZA</p><p>IV: MASSA</p>
+<p>LAZIO – INTER</p><p>Sabato 24/10 h. 15.00</p><p>SACCHI J.L.</p><p>A – B</p><p>VAR: VOLPI</p>
+<p>COMO &#8211; ROMA h. 12.30</p><p>Arbitro: Di Bello</p><p>Assistenti: C &#8211; D</p>
+<p>MILAN – PARMA domenica 25/10</p><p>MORO – CORTESE</p><p>IV: COLLU</p><p>VAR: FABBRI</p>
+<p>LECCE – GENOA</p><p>MARCENARO (<a>foto</a>)</p><p>AVAR: X</p></div>"""
+
+
+def test_napoli_article_parse():
+    from pronosticador import referees
+    teams = {"Torino", "Monza", "Lazio", "Inter", "Como", "Roma", "Milan", "Parma", "Lecce", "Genoa"}
+    art = referees.parse_napoli(NAPOLI_PAGE, teams)
+    assert art["author"] == "Autora Prueba"
+    # Milan - Parma no trae árbitro: no se confunde con un asistente ni con el cuarto
+    assert [(m["home"], m["away"], m["referee"]) for m in art["matches"]] == [
+        ("Torino", "Monza", "ZANOTTI"), ("Lazio", "Inter", "SACCHI J.L."), ("Como", "Roma", "Di Bello"),
+        ("Lecce", "Genoa", "MARCENARO")]
+    assert referees.parse_napoli("<html>otra cosa</html>", teams)["matches"] == []
+
+
+def test_napoli_surname_to_full_name():
+    from pronosticador.referees import referee_from_surname as f
+    known = ["Juan Luca Sacchi", "Marco Di Bello", "Maria Caputi", "Fabio Maresca", "Luca Rossi", "Marco Rossi"]
+    assert f("SACCHI J.L.", known) == f("SACCHI J. L.", known) == "Juan Luca Sacchi"
+    assert f("DI BELLO", known) == "Marco Di Bello"
+    assert f("MARESCA F.", known) == "Fabio Maresca"
+    assert f("FERRIERI CAPUTI", known) == "Maria Caputi"
+    assert f("ROSSI M.", known) == "Marco Rossi"
+    assert f("ROSSI", known) == "Rossi"          # hay dos: no se elige
+    assert f("MAZZONI", known) == "Mazzoni"
+
+
+def test_napoli_sync_saves_credit(tmp_path, monkeypatch):
+    from pronosticador import fdorg, referees
+    base = "https://www.ilnapolionline.com"
+    url = f"{base}/2026/10/21/ufficiale-serie-a-gli-arbitri-designati-per-la-viii-giornata/"
+    pages = {f"{base}/sitemap_index.xml": f"<loc>{base}/post-sitemap9.xml</loc>",
+             f"{base}/post-sitemap9.xml": "".join(f"<loc>{u}</loc>" for u in (
+                 url.replace("/10/21/", "/08/21/"), url, url.replace("serie-a", "serie-b"),
+                 url.replace("www.", "otra."))),
+             url: NAPOLI_PAGE}
+    monkeypatch.setattr(referees, "_nap_get", pages.__getitem__)      # cualquier otra página daría error
+    monkeypatch.setattr(referees, "NAP_PAUSE", 0)
+    monkeypatch.setattr(fdorg, "past_referees", lambda *a: [{"referee": "Juan Luca Sacchi"}])
+    now = dt.datetime(2026, 10, 22, tzinfo=dt.timezone.utc)
+    with db.connect(tmp_path / "t.db") as con:
+        for h, a, ref in (("Lazio", "Inter", None), ("Torino", "Monza", "Ya Puesto"), ("Milan", "Parma", None)):
+            con.execute("INSERT INTO matches (match_key, league, season, home, away, kickoff_utc, referee) "
+                        "VALUES (?,?,?,?,?,?,?)", (h, "I1", 2026, h, a, "2026-10-24T13:00:00Z", ref))
+        assert referees.sync_napoli(con, now) == 1
+        got = {r["home"]: r for r in con.execute("SELECT * FROM matches")}
+        assert got["Lazio"]["referee"] == "Juan Luca Sacchi"
+        assert json.loads(got["Lazio"]["referee_credit"]) == {"source": "Il Napoli Online",
+                                                              "author": "Autora Prueba", "url": url}
+        assert got["Torino"]["referee"] == "Ya Puesto" and got["Milan"]["referee"] is None
+        # sin partidos pendientes no se pide ninguna página
+        con.execute("UPDATE matches SET referee='X'")
+        monkeypatch.setattr(referees, "_nap_get", None)
+        assert referees.sync_napoli(con, now) == 0

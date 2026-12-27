@@ -203,6 +203,8 @@ def sync_premier(con, now: dt.datetime) -> int:
 
 NAPOLI = "https://www.ilnapolionline.com"
 NAPOLI_SOURCE = "ilnapolionline"
+# Apellidos que football-data.org escribe de otra forma ("Maria Caputi")
+NAP_SURNAMES = {"ferrieri caputi": "caputi"}
 NAP_PAUSE = 3      # segundos entre peticiones: con muchas seguidas responde 429
 # Mapas del sitio y no su buscador ni su API: robots.txt no permite estos últimos
 _NAP_SLUG = re.compile(r"/(\d{4})/(\d{2})/(\d{2})/(?=[^/]*serie-a(?:-|/))(?=[^/]*arbitr)(?=[^/]*designa)(?=[^/]*giornata)[^/]+/$")
@@ -277,6 +279,7 @@ def referee_from_surname(raw: str, known: list[str]) -> str:
     toks = names.strip_accents(raw).lower().replace("'", " ").split()
     initials = "".join(re.sub(r"[^a-z]", "", t) for t in toks if "." in t)
     surname = [t for t in toks if "." not in t]
+    surname = NAP_SURNAMES.get(" ".join(surname), " ".join(surname)).split()
     if not surname:
         return raw.title()
     counts = Counter(known)
@@ -297,7 +300,8 @@ def sync_napoli(con, now: dt.datetime) -> int:
                           ).fetchall()
     if not pending:
         return 0
-    teams = {r[0] for r in con.execute("SELECT DISTINCT home FROM matches WHERE league='I1'")}
+    teams = {r[0] for r in con.execute("SELECT home FROM matches WHERE league='I1' "
+                                      "UNION SELECT away FROM matches WHERE league='I1'")}
     known = [r[0] for r in con.execute("SELECT referee FROM matches WHERE league='I1' AND referee IS NOT NULL "
                                        "AND referee_source='football-data.org'")]
     meta, cur = config.LEAGUES["I1"], config.season_start_year(now.date())
