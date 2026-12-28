@@ -212,13 +212,86 @@ def test_alerts(tmp_path):
                         "VALUES (?,?,2026,?,?,?, 'TIMED', ?)", (key, lg, iso(now + dt.timedelta(minutes=mins)),
                                                                  key + "1", key + "2", ref))
         upd = {"fdorg": True, "referees": {"SP1": 0, "E0": "error: 403"}, "referee_fails": {"E0": 2},
-               "leagues": {"SP1": {"source": "football-data.org", "last_history_date": "2026-12-01"},
+               "fdorg_fails": {"E0": 2, "SP1": 1, "CL": 3}, "leagues": {"SP1": {"source": "football-data.org", "last_history_date": "2026-12-01"},
                            "E0": {"source": "football-data.co.uk/fixtures", "last_history_date": "2026-12-19"}}}
         al = pipeline.alerts(con, now, upd)
     refs = sorted(a["text"].split(" del ")[1].split(" (")[0] for a in al if a["kind"] == "referee")
     assert refs == ["a1 - a2", "c1 - c2"]
     srcs = " ".join(a["text"] for a in al if a["kind"] == "source")
-    assert "premierleague.com" in srcs and "respaldo" in srcs and "19 días" in srcs
+    assert "premierleague.com" in srcs and "19 días" in srcs
+    assert "2 actualizaciones sin responder para Premier League" in srcs
+    assert "3 actualizaciones sin responder para Champions League" in srcs
+    assert "sin responder para LaLiga" not in srcs
+
+
+def test_fdorg_retries(monkeypatch):
+    import requests
+    from pronosticador import config, fdorg
+
+    def resp(code):
+        r = requests.Response()
+        r.status_code, r._content = code, b'{"matches": []}'
+        return r
+    waits, codes = [], [500, 500, 500, 200]
+    monkeypatch.setattr(config, "FDORG_TOKEN", "x")
+    monkeypatch.setattr(fdorg, "_wait_left", 100.0)
+    monkeypatch.setattr(fdorg, "FAILED", set())
+    monkeypatch.setattr(fdorg.time, "time", lambda: 1e9 + 100 * len(codes))   # sin la pausa entre peticiones
+    monkeypatch.setattr(fdorg, "_last_call", 0.0)
+    monkeypatch.setattr(fdorg.time, "sleep", waits.append)
+
+    def get(*a, **k):
+        fdorg._last_call = 0.0
+        return resp(codes.pop(0))
+    monkeypatch.setattr(fdorg.requests, "get", get)
+    assert fdorg.competition_matches("PL") == [] and not fdorg.FAILED   # respondió, aunque sin partidos
+    assert waits == [5, 15, 40]
+    # con el tope de espera casi gastado (quedan 40 s) se rinde antes, y queda anotado
+    waits.clear()
+    codes[:] = [500] * 4
+    fdorg.competition_matches("CL")
+    assert waits == [5, 15] and fdorg.FAILED == {"CL"}
+    # un 403 no se reintenta
+    waits.clear()
+    codes[:] = [403, 200]
+    fdorg.competition_matches("PL")
+    assert codes == [200] and waits == []
+
+
+def test_fdorg_fails_alert_only_when_repeated(tmp_path):
+    from pronosticador import pipeline
+    now = dt.datetime(2026, 12, 20, 12, 0, tzinfo=dt.timezone.utc)
+    prev, seen = {}, []
+    with db.connect(tmp_path / "a.sqlite") as con:
+        for failed in (["E0"], ["E0", "CL"], ["CL"], [], ["E0"]):
+            upd = {"fdorg": True, "fdorg_failed": failed}
+            upd["fdorg_fails"] = pipeline.fdorg_fails(upd, prev)
+            seen.append([a["league"] for a in pipeline.alerts(con, now, upd)])
+            prev = upd
+    assert seen == [[], ["E0"], ["CL"], [], []]
+
+
+def test_fixtures_fallback_keeps_fdorg_data(tmp_path, monkeypatch):
+    import pandas as pd
+    from pronosticador import pipeline
+    now = "2026-12-28T09:45:00Z"
+    fx = pd.DataFrame([{"league": "E0", "date": dt.date(2026, 12, d), "time": "15:00", "home": h, "away": a, "referee": r}
+                       for d, h, a, r in ((26, "Ipswich", "Brentford", "C Pawson"), (29, "Hull", "Leeds", "M Oliver"),
+                                          (29, "Everton", "Man City", "A Taylor"))])
+    monkeypatch.setattr(pipeline.fdcouk, "load_fixtures", lambda: fx)
+    with db.connect(tmp_path / "t.sqlite") as con:
+        up = lambda h, a, st, ref, hg, ag, utc: pipeline._upsert_match(
+            con, "E0", 2026, 17, utc, h, a, 1, 2, st, ref, "football-data.org", hg, ag, "2026-12-26T18:00:00Z")
+        up("Ipswich", "Brentford", "FINISHED", "John Brooks", 0, 0, "2026-12-26T15:00:00Z")
+        pipeline._upsert_match(con, "E0", 2026, 18, "2026-12-29T19:30:00Z", "Hull", "Leeds", 3, 4, "POSTPONED", None,
+                               "football-data.org", None, None, "2026-12-26T18:00:00Z")
+        for _ in range(2):
+            assert pipeline._fixtures_fallback(con, "E0", now) == 3
+        g = lambda h, a: tuple(con.execute("SELECT status, matchday, referee, kickoff_utc FROM matches WHERE match_key=?",
+                                           (db.match_key("E0", 2026, h, a),)).fetchone())
+        assert g("Ipswich", "Brentford") == ("FINISHED", 17, "John Brooks", "2026-12-26T15:00:00Z")
+        assert g("Hull", "Leeds") == ("POSTPONED", 18, "M Oliver", "2026-12-29T19:30:00Z")
+        assert g("Everton", "Man City") == ("SCHEDULED", None, "A Taylor", "2026-12-29T15:00:00Z")
 
 
 def test_referee_fails_alert_only_when_repeated(tmp_path):

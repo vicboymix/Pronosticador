@@ -12,13 +12,29 @@ from . import config
 log = logging.getLogger(__name__)
 API = "https://api.football-data.org/v4"
 _last_call = 0.0
+# Sus errores 500 vienen a rachas de alrededor de un minuto: se espera cada vez más entre intentos. El tope es
+# para toda la pasada, así una caída larga no la retrasa varios minutos por cada competición.
+RETRY_WAITS = (5, 15, 40)
+_wait_left = 240.0
+# Competiciones cuya última petición falló (una lista vacía puede ser también que aún no haya calendario)
+FAILED: set[str] = set()
+
+
+def _pause(seconds: float) -> bool:
+    """Espera antes de reintentar; False si ya se ha gastado el tope de la pasada."""
+    global _wait_left
+    if seconds > _wait_left:
+        return False
+    _wait_left -= seconds
+    time.sleep(seconds)
+    return True
 
 
 def _get(path: str, params: dict | None = None) -> dict | None:
     global _last_call
     if not config.FDORG_TOKEN:
         return None
-    for attempt in range(3):
+    for attempt, pause in enumerate((*RETRY_WAITS, None)):
         wait = 6.5 - (time.time() - _last_call)
         if wait > 0:
             time.sleep(wait)
@@ -26,9 +42,8 @@ def _get(path: str, params: dict | None = None) -> dict | None:
         try:
             r = requests.get(f"{API}{path}", params=params,
                              headers={"X-Auth-Token": config.FDORG_TOKEN}, timeout=30)
-            if r.status_code == 429:
-                time.sleep(30)
-                continue
+            if r.status_code == 429 and pause is not None:
+                pause = max(pause, 30)
             if r.status_code in (401, 403):
                 log.error("football-data.org rechaza la clave o la competición (%s): %s",
                           r.status_code, r.text[:200])
@@ -37,15 +52,18 @@ def _get(path: str, params: dict | None = None) -> dict | None:
             return r.json()
         except Exception as e:  # noqa: BLE001
             log.warning("football-data.org %s falló (%s), intento %d", path, e, attempt + 1)
-            time.sleep(5)
+        if pause is None or not _pause(pause):
+            break
     return None
 
 
 def competition_matches(code: str, season: int | None = None) -> list[dict]:
     params = {"season": season} if season else None
     data = _get(f"/competitions/{code}/matches", params)
-    if not data:
+    if data is None:
+        FAILED.add(code)
         return []
+    FAILED.discard(code)
     out = []
     for m in data.get("matches", []):
         refs = [r.get("name") for r in (m.get("referees") or []) if r.get("type") in (None, "REFEREE")]
