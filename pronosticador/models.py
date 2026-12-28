@@ -72,7 +72,7 @@ class GoalsModel:
             hx = d["hxg"].to_numpy(float)
             ax = d["axg"].to_numpy(float)
             okx = ~np.isnan(hx) & ~np.isnan(ax)
-            # Donde hay xG de Understat se usa en lugar de la aproximación por tiros a puerta
+            # Donde hay xG se usa en lugar de la aproximación por tiros a puerta
             yh[okx] = self.w_goals * hg[okx] + (1 - self.w_goals) * hx[okx]
             ya[okx] = self.w_goals * ag[okx] + (1 - self.w_goals) * ax[okx]
             self.xg_coverage = float(okx.mean())
