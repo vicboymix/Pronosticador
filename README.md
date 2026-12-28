@@ -9,7 +9,7 @@ publica la web (carpeta `docs/`).
 | Pieza | Qué hace |
 |---|---|
 | `pronosticador/fdcouk.py` | Descarga el histórico de [football-data.co.uk](https://www.football-data.co.uk/) (goles, tiros, córners, tarjetas, árbitro en Premier, cuotas de cierre). Se guarda en `data/raw/` y **no se publica**. |
-| `pronosticador/fdorg.py` | Calendario, resultados y árbitro designado de [football-data.org](https://www.football-data.org/) (plan gratis), más Champions para detectar semana europea. Sin clave usa `fixtures.csv` de football-data.co.uk. |
+| `pronosticador/fdorg.py` | Calendario, resultados y árbitro designado de [football-data.org](https://www.football-data.org/) (plan gratis), más Champions para detectar semana europea. Reintenta durante alrededor de un minuto si falla. Sin clave o caído usa `fixtures.csv` de football-data.co.uk, que solo añade partidos o árbitros que falten; la web avisa si el fallo se repite en dos pasadas seguidas. |
 | `pronosticador/models.py` | Dixon-Coles con ponderación temporal, ventaja de campo y tiros a puerta; modelos log-lineales con binomial negativa para córners y tarjetas (con efecto árbitro encogido). |
 | `pronosticador/forecast.py` | Pronóstico de un partido, nivel de confianza y calibración. |
 | `pronosticador/evaluation.py` | Métricas (log-loss, RPS, Brier, acierto), comparación con la cuota de cierre, backtest semana a semana y recalibración que solo se aplica si mejora fuera de muestra. |

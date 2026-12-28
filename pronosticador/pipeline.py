@@ -106,7 +106,7 @@ def _load_referee_overrides() -> dict:
 
 def update() -> dict:
     """Descarga datos y actualiza partidos, árbitros y resultados en SQLite."""
-    status = {"fdorg": bool(config.FDORG_TOKEN), "leagues": {}}
+    status = {"fdorg": bool(config.FDORG_TOKEN), "fdorg_failed": [], "leagues": {}}
     now = _iso(_utcnow())
     ref_ovr = _load_referee_overrides()
     with db.connect() as con:
@@ -139,6 +139,8 @@ def update() -> dict:
                                     (m["fd_id"], tid, m["utc"], league))
                     n_up += 1
             if not got_fdorg:
+                if config.FDORG_TOKEN:
+                    status["fdorg_failed"].append(league)
                 n_up += _fixtures_fallback(con, league, now)
             # árbitros manuales (respaldo)
             for (hm, aw), ref in ref_ovr.items():
@@ -174,6 +176,8 @@ def update() -> dict:
             cl = []
             for comp in config.EUROPE_COMPS:
                 ms = fdorg.competition_matches(comp)
+                if comp in fdorg.FAILED:
+                    status["fdorg_failed"].append(comp)
                 if comp == "CL":
                     cl = ms
                 for m in ms:
@@ -326,7 +330,11 @@ def _upsert_match(con, league, season, matchday, utc, home, away, hid, aid, stat
 
 
 def _fixtures_fallback(con, league, now) -> int:
-    """Sin clave de football-data.org: próximos partidos desde fixtures.csv."""
+    """Sin football-data.org (sin clave o caído): próximos partidos desde fixtures.csv.
+
+    Los partidos que ya vinieron de football-data.org no se tocan, salvo para poner el árbitro si falta:
+    fixtures.csv no trae jornada ni estado (un partido jugado volvería a "programado") y su árbitro puede ser
+    el designado al principio y no el definitivo."""
     fx = fdcouk.load_fixtures()
     if fx.empty:
         return 0
@@ -336,8 +344,15 @@ def _fixtures_fallback(con, league, now) -> int:
         t = str(r.time) if isinstance(r.time, str) and ":" in str(r.time) else "15:00"
         local = dt.datetime.combine(r.date, dt.time.fromisoformat(t[:5]), ZoneInfo("Europe/London"))
         season = config.season_start_year(r.date)
-        _upsert_match(con, league, season, None, _iso(local), r.home, r.away, None, None, "SCHEDULED",
-                      r.referee if isinstance(r.referee, str) else None, "football-data.co.uk", None, None, now)
+        ref = r.referee if isinstance(r.referee, str) else None
+        key = db.match_key(league, season, r.home, r.away)
+        if con.execute("SELECT 1 FROM matches WHERE match_key=? AND home_fd_id IS NOT NULL", (key,)).fetchone():
+            if ref:
+                con.execute("UPDATE matches SET referee=?, referee_source='football-data.co.uk', updated_at=? "
+                            "WHERE match_key=? AND referee IS NULL", (ref, now, key))
+        else:
+            _upsert_match(con, league, season, None, _iso(local), r.home, r.away, None, None, "SCHEDULED",
+                          ref, "football-data.co.uk", None, None, now)
         n += 1
     return n
 
@@ -901,6 +916,7 @@ def build_site(status: dict | None = None) -> None:
                "fdorg_key": bool(config.FDORG_TOKEN)})
     if status:
         status["referee_fails"] = referee_fails(status, st.get("update") or {})
+        status["fdorg_fails"] = fdorg_fails(status, st.get("update") or {})
         st["update"] = status
     with db.connect() as con:
         st["alerts"] = alerts(con, now, st.get("update") or {})
@@ -925,6 +941,16 @@ def referee_fails(upd: dict, prev: dict) -> dict[str, int]:
             if isinstance(v, str) and v.startswith("error")}
 
 
+# Igual con football-data.org: sus caídas suelen durar un minuto y, mientras, siguen los datos de la pasada anterior.
+FDORG_FAILS_ALERT = 2
+
+
+def fdorg_fails(upd: dict, prev: dict) -> dict[str, int]:
+    """Pasadas seguidas sin respuesta de football-data.org, por competición."""
+    before = prev.get("fdorg_fails") or {}
+    return {lg: before.get(lg, 0) + 1 for lg in upd.get("fdorg_failed") or []}
+
+
 def alerts(con, now: dt.datetime, upd: dict) -> list[dict]:
     """Avisos para la web: árbitros que deberían estar y no están, y fuentes que han fallado."""
     out = []
@@ -942,6 +968,12 @@ def alerts(con, now: dt.datetime, upd: dict) -> list[dict]:
         if fails >= REF_FAILS_ALERT:
             out.append({"level": "error", "kind": "source", "league": lg,
                         "text": f"No se pudieron leer los árbitros de {names_.get(lg, lg)} desde {src.get(lg, lg)}."})
+    for lg, fails in (upd.get("fdorg_fails") or {}).items():
+        if fails >= FDORG_FAILS_ALERT:
+            name = {**names_, **{k: v["name"] for k, v in config.CUPS.items()}}.get(lg, lg)
+            out.append({"level": "error", "kind": "source", "league": lg,
+                        "text": f"football-data.org lleva {fails} actualizaciones sin responder para {name}: el "
+                                "calendario y los resultados pueden no estar al día."})
     for lg, v in (upd.get("leagues") or {}).items():
         if v.get("error"):
             out.append({"level": "error", "kind": "source", "league": lg,
@@ -954,10 +986,6 @@ def alerts(con, now: dt.datetime, upd: dict) -> list[dict]:
         if lg == "E0" and "absences" in v and v["absences"] is None:
             out.append({"level": "warn", "kind": "source", "league": lg,
                         "text": "No se pudieron leer las bajas de la Premier: se usan las últimas conocidas."})
-        if upd.get("fdorg") and v.get("source") != "football-data.org":
-            out.append({"level": "error", "kind": "source", "league": lg,
-                        "text": f"football-data.org no respondió para {names_.get(lg, lg)}: calendario y resultados "
-                                "salen de la fuente de respaldo."})
         last = v.get("last_history_date")
         try:
             age = (now.date() - dt.date.fromisoformat(str(last)[:10])).days if last else None
