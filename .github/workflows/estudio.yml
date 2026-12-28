@@ -6,7 +6,7 @@ on:
       task:
         description: "Estudio a ejecutar"
         type: choice
-        options: [rivales, mejoras, alineaciones, liga, fuentes, frescura, all]   # all = ensayo de la pasada completa sin guardar nada
+        options: [rivales, mejoras, alineaciones, liga, fuentes, frescura, xg, all]   # all = ensayo de la pasada completa sin guardar nada
         default: rivales
       parts:
         description: "Partes del estudio de mejoras (grid,xg,fatigue,promoted,counts o all)"
@@ -34,3 +34,4 @@ jobs:
           FOOTBALL_DATA_ORG_TOKEN: ${{ secrets.FOOTBALL_DATA_ORG_TOKEN }}
           HIGHLIGHTLY_KEY: ${{ secrets.HIGHLIGHTLY_KEY }}
           MEJORAS_PARTS: ${{ inputs.parts }}
+          OPENBLAS_NUM_THREADS: "1"   # sin esto, los procesos en paralelo se estorban
