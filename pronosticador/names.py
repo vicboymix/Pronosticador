@@ -52,7 +52,7 @@ ALIASES = {
     "sporting clube braga": "Sp Braga", "braga": "Sp Braga", "sporting braga": "Sp Braga",
     "estrela amadora": "Estrela", "amadora": "Estrela", "bayern munchen": "Bayern Munich",
     "bayern munich": "Bayern Munich", "borussia dortmund": "Dortmund", "bayer 04 leverkusen": "Leverkusen",
-    "bayer leverkusen": "Leverkusen", "rb leipzig": "RB Leipzig", "eintracht frankfurt": "Ein Frankfurt",
+    "bayer leverkusen": "Leverkusen", "rb leipzig": "RB Leipzig", "rasenballsport leipzig": "RB Leipzig", "arminia bielefeld": "Bielefeld", "eintracht frankfurt": "Ein Frankfurt",
     "borussia monchengladbach": "M'gladbach", "vfb stuttgart": "Stuttgart", "inter milano": "Inter",
     "internazionale": "Inter", "ac milan": "Milan", "milan": "Milan", "juventus": "Juventus", "ssc napoli": "Napoli",
     "napoli": "Napoli", "atalanta bc": "Atalanta", "atalanta": "Atalanta", "as roma": "Roma", "ss lazio": "Lazio",

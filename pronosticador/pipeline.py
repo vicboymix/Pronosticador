@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from . import champions, config, db, drift, espn_stats, odds, value, fdcouk, fdorg, fpl, highlightly, names, referees, othercomps, understat
+from . import champions, config, db, drift, espn_stats, odds, value, fdcouk, fdorg, fpl, highlightly, names, referees, othercomps
 from .evaluation import (calibration_table, expected_score, fit_calibration, match_metrics, result_dict, summarize,
                          tune, walk_forward)
 from .forecast import LeagueModels, fingerprint, load_params, prepare
@@ -40,10 +40,11 @@ def history(league: str, download: bool = True) -> pd.DataFrame:
         h = fdcouk.load_history(league, download=download)
         if h.empty:
             raise RuntimeError(f"Sin histórico para {league}")
-        _HIST[league] = understat.attach(h, league)
+        _HIST[league] = h
     h = prepare(_HIST[league])
     h["ref_key"] = [names.referee_key(r, league) for r in h["referee"]]
-    # xG de Highlightly donde Understat no lo dé
+    # xG de Highlightly (temporada actual); donde no hay, el modelo usa los tiros a puerta
+    h["hxg"] = h["axg"] = float("nan")
     try:
         hf = highlightly.frame(league, set(h["home"]) | set(h["away"]))
     except Exception as e:  # noqa: BLE001
@@ -53,8 +54,10 @@ def history(league: str, download: bool = True) -> pd.DataFrame:
         hf = hf.dropna(subset=["hxg", "axg"]).drop_duplicates(["season", "home", "away"], keep="last")
         mm = h[["season", "home", "away"]].merge(hf[["season", "home", "away", "hxg", "axg"]],
                                                  on=["season", "home", "away"], how="left", suffixes=("", "_hl"))
-        h["hxg"] = h["hxg"].fillna(pd.Series(mm["hxg"].values, index=h.index))
-        h["axg"] = h["axg"].fillna(pd.Series(mm["axg"].values, index=h.index))
+        h["hxg"] = pd.to_numeric(mm["hxg"]).values
+        h["axg"] = pd.to_numeric(mm["axg"]).values
+    now = h["season"] == h["season"].max()
+    log.info("xG %s: %d de %d partidos de esta temporada", league, int(h.loc[now, "hxg"].notna().sum()), int(now.sum()))
     if not config.LEAGUES[league].get("referee", True):
         h["ref_key"] = None
         return h
@@ -357,7 +360,7 @@ def _fixtures_fallback(con, league, now) -> int:
     return n
 
 
-# El xG por partido (Understat/Highlightly) no se guarda en la base que se publica en GitHub: el modelo lo lee
+# El xG por partido (Highlightly) no se guarda en la base que se publica en GitHub: el modelo lo lee
 # de la caché local de cada fuente (data/raw, no publicada) en cada ejecución, así que no lo necesita aquí.
 NO_XG = {"hxg": None, "axg": None}
 

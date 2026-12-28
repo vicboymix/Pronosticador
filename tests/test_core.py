@@ -60,12 +60,19 @@ def test_attack_factor():
     assert fpl.attack_factor([{"chance": 0, "share": 0.9, "age_days": 0}]) == fpl.FLOOR
 
 
-def test_understat_parse():
-    from pronosticador import understat
-    html = "<script>var datesData = JSON.parse('[{\\x22id\\x22:\\x221\\x22,\\x22isResult\\x22:true,\\x22h\\x22:{\\x22title\\x22:\\x22Athletic Club\\x22},\\x22a\\x22:{\\x22title\\x22:\\x22Real Betis\\x22},\\x22xG\\x22:{\\x22h\\x22:\\x221.5\\x22,\\x22a\\x22:\\x220.7\\x22},\\x22datetime\\x22:\\x222025-09-01 19:00:00\\x22}]');</script>"
-    ev = understat.parse_html(html)
-    df = understat.to_frame(ev, {"Ath Bilbao", "Betis"})
-    assert df.iloc[0]["home"] == "Ath Bilbao" and df.iloc[0]["away"] == "Betis" and df.iloc[0]["hxg"] == 1.5
+def test_history_uses_highlightly_xg(monkeypatch):
+    import pandas as pd
+    from pronosticador import fdcouk, highlightly, pipeline
+    base = pd.DataFrame({"date": pd.to_datetime(["2025-09-01", "2026-09-01", "2026-09-08"]), "season": [2025, 2026, 2026],
+                         "home": ["Betis"] * 3, "away": ["Ath Bilbao", "Ath Bilbao", "Celta"], "hg": 1, "ag": 0,
+                         "hy": 1, "ay": 1, "hr": 0, "ar": 0, "hst": 4, "ast": 2, "referee": None})
+    xg = pd.DataFrame({"season": [2026], "home": ["Betis"], "away": ["Ath Bilbao"], "hxg": [1.7], "axg": [0.4]})
+    monkeypatch.setattr(pipeline, "_HIST", {})
+    monkeypatch.setattr(fdcouk, "load_history", lambda *a, **k: base)
+    for frame, want in ((xg, [None, 1.7, None]), (pd.DataFrame(), [None] * 3)):
+        monkeypatch.setattr(highlightly, "frame", lambda *a, f=frame, **k: f)
+        h = pipeline.history("D1")
+        assert [None if pd.isna(v) else v for v in h["hxg"]] == want
 
 
 def test_espn_parse_and_match():
