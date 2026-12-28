@@ -22,6 +22,8 @@ jobs:
     timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}   # lo último de la rama: si ha esperado en cola, el commit del lanzamiento ya es viejo
       - name: Esperar y lanzar las pasadas previas
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
