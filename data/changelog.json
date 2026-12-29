@@ -1,5 +1,13 @@
 [
  {
+  "date": "2026-12-29",
+  "version": null,
+  "type": "cambio",
+  "what": "El árbitro de la Premier llega de Highlightly alrededor de un día antes del partido. premierleague.com queda de respaldo y corrige los cambios de última hora.",
+  "why": "El servicio de premierleague.com que se leía no trae el árbitro hasta ~1 h antes, aunque se anuncie días antes: el 29-12-2026 seguía vacío para los partidos de ese día y del siguiente, y Highlightly ya los daba.",
+  "effect": "El método de cálculo no cambia. En la Premier, conocer al árbitro no mejoró las tarjetas en las pruebas, así que sirve sobre todo para verlo antes. Usa parte de las 100 consultas diarias gratuitas, sin tocar las reservadas para LaLiga y Serie A."
+ },
+ {
   "date": "2026-12-28",
   "version": null,
   "type": "descartado",

@@ -23,6 +23,7 @@ COUNTRY = {"I1": "IT"}   # hay varias "Serie A" (Brasil, Ecuador...): sin el pa�
 DAILY_CAP = 90           # deja margen sobre las 100 diarias
 RESERVE_PER_MATCH = 7    # veces que se puede preguntar por el árbitro de un partido el mismo día
 RESERVE_MAX = 60
+RESERVE_PREMIER = 3      # lo mismo en la Premier, donde se pregunta menos veces
 PER_RUN_CAP = 30         # se reparte entre las 8 ejecuciones del día
 DIR = config.RAW_DIR / "highlightly"
 STATS = {
@@ -138,9 +139,14 @@ def _before(mid, kickoff: str) -> bool:
     return bool(at) and at[:19] < kickoff[:19]
 
 
-def _ask_again(mid, kickoff: str, now: dt.datetime) -> bool:
-    """Mientras no salga el árbitro se pregunta cada 2 h, y siempre en la última hora, para no gastar el cupo."""
+def _ask_again(mid, kickoff: str, now: dt.datetime, lg: str = "I1") -> bool:
+    """Mientras no salga el árbitro se pregunta cada 2 h, y siempre en la última hora, para no gastar el cupo.
+
+    En la Premier, cada 6 h hasta que faltan 9; en la última hora ya lo da premierleague.com."""
     at = _fetched(mid)
+    if lg == "E0":
+        hours = 6 if kickoff > (now + dt.timedelta(hours=9)).strftime("%Y-%m-%dT%H:%M:%SZ") else 2
+        return not at or at[:19] < (now - dt.timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%S")
     return not at or at[:19] < (now - dt.timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%S") or \
         kickoff < (now + dt.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -164,8 +170,8 @@ def referee_name(raw: str | None) -> str | None:
 
 
 def sync(con, budget: Budget | None = None) -> dict:
-    """Descarga lo pendiente respetando el límite: primero árbitros de próximos partidos de LaLiga
-    (respaldo de la fuente oficial), luego partidos terminados de LaLiga y Premier (del más reciente
+    """Descarga lo pendiente respetando el límite: primero árbitros de próximos partidos (en LaLiga, de
+    respaldo; en la Premier, porque premierleague.com los da muy tarde), luego partidos terminados de LaLiga y Premier (del más reciente
     hacia atrás en la temporada), Champions y, con lo que sobre, Bundesliga y Serie A."""
     if not key():
         return {"enabled": False}
@@ -185,15 +191,25 @@ def sync(con, budget: Budget | None = None) -> dict:
                 return it
         return None
 
-    # 1) Árbitro designado: LaLiga en las próximas 36 h y Serie A en las próximas 9 h (lo da el mismo día)
+    def reserve_today() -> int:
+        """Consultas para los partidos de hoy de LaLiga y Serie A que aún no tienen árbitro."""
+        n = con.execute("SELECT COUNT(*) FROM matches WHERE league IN ('SP1','I1') AND referee IS NULL "
+                        "AND kickoff_utc > ? AND kickoff_utc <= ?",
+                        (now.strftime("%Y-%m-%dT%H:%M:%SZ"), now.strftime("%Y-%m-%dT23:59:59Z"))).fetchone()[0]
+        return RESERVE_PER_MATCH * n
+
+    # 1) Árbitro designado: LaLiga y Premier en las próximas 36 h y Serie A en las próximas 9 h (lo da el mismo día).
+    # La Premier va la última y no toca lo reservado para las otras dos.
     soon = con.execute("SELECT * FROM matches WHERE referee IS NULL AND kickoff_utc > ? AND kickoff_utc < "
-                       "CASE league WHEN 'SP1' THEN ? WHEN 'I1' THEN ? END ORDER BY league DESC, kickoff_utc",
+                       "CASE WHEN league IN ('SP1','E0') THEN ? WHEN league='I1' THEN ? END ORDER BY league DESC, kickoff_utc",
                        (now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                         (now + dt.timedelta(hours=36)).strftime("%Y-%m-%dT%H:%M:%SZ"),
                         (now + dt.timedelta(hours=9)).strftime("%Y-%m-%dT%H:%M:%SZ"))
                        ).fetchall()
     for m in soon:
         lg, known = m["league"], known_for(m["league"])
+        if lg == "E0":
+            budget.reserve = min(RESERVE_MAX, reserve_today())
         if not budget.ok():
             break
         it = find(lg, m["kickoff_utc"][:10], m["home"], m["away"], known)
@@ -203,12 +219,14 @@ def sync(con, budget: Budget | None = None) -> dict:
             log.info("Highlightly: %s - %s (%s) no aparece en su lista", m["home"], m["away"], m["kickoff_utc"])
             stats["referee_not_listed"] += 1
             continue
-        if lg == "I1" and not _ask_again(it["id"], m["kickoff_utc"], now):
+        if lg in ("I1", "E0") and not _ask_again(it["id"], m["kickoff_utc"], now, lg):
             continue
         d = match_detail(it["id"], budget, refresh=True)
         ref = referee_name(d.get("referee")) if d else None
         if ref and lg == "I1":
             ref = referees.italian_referee(d["referee"], _known_referees(con, lg, now))
+        if ref and lg == "E0":
+            ref = referees.english_referee(d["referee"], _known_referees(con, lg, now))
         if not ref:
             log.info("Highlightly: %s - %s aún sin árbitro", m["home"], m["away"])
             stats["referee_not_yet"] += 1
@@ -217,11 +235,12 @@ def sync(con, budget: Budget | None = None) -> dict:
                         (ref, m["match_key"]))
             stats["referees"] += 1
 
-    # Lo que sigue es historial y puede esperar: se deja cupo para los partidos de hoy que aún no tienen árbitro
-    left = con.execute("SELECT COUNT(*) FROM matches WHERE league IN ('SP1','I1') AND referee IS NULL "
-                       "AND kickoff_utc > ? AND kickoff_utc <= ?",
-                       (now.strftime("%Y-%m-%dT%H:%M:%SZ"), now.strftime("%Y-%m-%dT23:59:59Z"))).fetchone()[0]
-    budget.reserve = min(RESERVE_MAX, RESERVE_PER_MATCH * left)
+    # Lo que sigue es historial y puede esperar: se deja cupo para los partidos próximos que aún no tienen árbitro
+    premier = con.execute("SELECT COUNT(*) FROM matches WHERE league='E0' AND referee IS NULL AND kickoff_utc > ? "
+                          "AND kickoff_utc < ?", (now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                                                  (now + dt.timedelta(hours=36)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+                          ).fetchone()[0]
+    budget.reserve = min(RESERVE_MAX, reserve_today() + RESERVE_PREMIER * premier)
 
     def finished(lg):
         """Partidos terminados sin detalle, de más reciente a más antiguo."""

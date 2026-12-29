@@ -636,3 +636,83 @@ def test_one_league_failing_does_not_stop_the_rest(tmp_path, monkeypatch):
     with db.connect() as con:
         al = pipeline.alerts(con, dt.datetime.now(dt.timezone.utc), {"leagues": {"D1": {"error": "x"}}})
     assert [a["kind"] for a in al] == ["source"] and "Bundesliga" in al[0]["text"]
+
+
+def test_english_referee_names():
+    from pronosticador.referees import english_referee as f, same_english
+    known = ["Chris Kavanagh", "Tony Harrington", "Lewis Smith", "Joshua Smith", "Andy Madley", "Adrian Gillett"]
+    assert f("Kavanagh, Christopher", known) == "Chris Kavanagh"
+    assert f("Harrington, Anthony", known) == "Tony Harrington"
+    assert f("Madley, Andrew", known) == "Andy Madley"
+    assert f("Smith, Josh", known) == "Joshua Smith"
+    assert f("Gillett, Jarred", known) == "Jarred Gillett"      # otro Gillett: no se confunden
+    assert f("Bell, James", known) == "James Bell"
+    assert not same_english("Lewis Smith", "Joshua Smith")
+
+
+def test_premier_referee_from_highlightly(tmp_path, monkeypatch):
+    from pronosticador import highlightly as hl, referees
+    monkeypatch.setattr(hl, "DIR", tmp_path / "hl")
+    monkeypatch.setattr(hl, "key", lambda: "k")
+    now = dt.datetime.now(dt.timezone.utc)
+    kick = (now + dt.timedelta(hours=28)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    ref, asked = None, []
+
+    def get(path, budget, **p):
+        asked.append(path)
+        budget.spend()
+        if path == "/matches":
+            return {"data": [{"id": 9, "homeTeam": {"name": "Everton"}, "awayTeam": {"name": "Fulham"}}]}
+        return [{"id": 9, "date": kick, "homeTeam": {"id": 1}, "awayTeam": {"id": 2}, "referee": {"name": ref}}]
+    monkeypatch.setattr(hl, "_get", get)
+    with db.connect(tmp_path / "t.db") as con:
+        for k, h, a, when, r, src in (("x", "Everton", "Fulham", kick, None, None),
+                                      ("y", "Fulham", "Everton", "2026-08-20T19:00:00Z", "Chris Kavanagh", "football-data.org")):
+            con.execute("INSERT INTO matches (match_key, league, season, home, away, kickoff_utc, status, referee, "
+                        "referee_source) VALUES (?,'E0',2026,?,?,?,'TIMED',?,?)", (k, h, a, when, r, src))
+        read = lambda: con.execute("SELECT referee FROM matches WHERE match_key='x'").fetchone()[0]
+        hl.sync(con)
+        n = len(asked)
+        assert read() is None and "/matches/9" in asked
+        hl.sync(con)                                    # no se repite hasta pasadas 6 h
+        assert len(asked) == n
+        p = hl._match_path(9)
+        ago = (now - dt.timedelta(hours=7)).isoformat()
+        p.write_text(json.dumps({**json.loads(p.read_text()), "fetched_at": ago}))
+        ref = "Kavanagh, Christopher"
+        hl.sync(con)
+        assert read() == "Chris Kavanagh"
+        # la web de la Premier no lo cambia si es el mismo, y sí si han puesto a otro
+        fx = [{"id": 5, "teams": [{"team": {"name": "Everton"}}, {"team": {"name": "Fulham"}}]}]
+        monkeypatch.setattr(referees, "_pl_upcoming", lambda: fx)
+        monkeypatch.setattr(referees, "_pl_referee", lambda i: "Christopher Kavanagh")
+        referees.sync_premier(con, now)
+        assert read() == "Chris Kavanagh"
+        monkeypatch.setattr(referees, "_pl_referee", lambda i: "Michael Oliver")
+        referees.sync_premier(con, now)
+        assert read() == "Michael Oliver"
+
+
+def test_premier_does_not_use_quota_kept_for_other_leagues(tmp_path, monkeypatch):
+    from pronosticador import highlightly as hl
+    monkeypatch.setattr(hl, "DIR", tmp_path / "hl")
+    monkeypatch.setattr(hl, "key", lambda: "k")
+    asked = []
+    monkeypatch.setattr(hl, "_get", lambda path, b, **p: asked.append(p.get("leagueName")))
+
+    class Night(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2027, 1, 3, 1, 0, tzinfo=tz)
+    monkeypatch.setattr(hl.dt, "datetime", Night)
+    with db.connect(tmp_path / "t.db") as con:
+        for k, lg, h in (("a", "I1", "Roma"), ("b", "E0", "Everton")):
+            con.execute("INSERT INTO matches (match_key, league, season, home, away, kickoff_utc, status) "
+                        "VALUES (?,?,2026,?,'Lazio','2027-01-03T19:45:00Z','TIMED')", (k, lg, h))
+        b = hl.Budget()
+        b.used_today = hl.DAILY_CAP - hl.RESERVE_PER_MATCH
+        hl.sync(con, b)
+        assert asked == []
+        b.used_today = 0
+        hl.sync(con, b)
+        assert "Premier League" in asked
