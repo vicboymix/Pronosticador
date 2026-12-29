@@ -26,7 +26,7 @@ publica la web (carpeta `docs/`).
 
 ## Ajustes manuales (solo respaldo)
 
-- `overrides/referees.csv`: `home,away,referee` con los nombres de football-data.co.uk si un árbitro no llega solo (LaLiga se lee del PDF de designaciones de la RFEF la Premier, de Highlightly alrededor de un día antes, con premierleague.com de respaldo; la Serie A, de Highlightly el mismo día; en la Bundesliga no se usa el árbitro).
+- `overrides/referees.csv`: `home,away,referee` con los nombres de football-data.co.uk si un árbitro no llega solo (LaLiga se lee del PDF de designaciones de la RFEF; la Premier, de Highlightly alrededor de un día antes, con premierleague.com de respaldo; la Serie A, de Highlightly el mismo día; en la Bundesliga no se usa el árbitro).
 - `overrides/team_names.csv`: equivalencias de nombres si aparece un equipo nuevo sin mapear.
 
 ## Uso local
