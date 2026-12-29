@@ -2,8 +2,8 @@
 
 - LaLiga: el Comité Técnico de Árbitros publica en rfef.es un PDF con las designaciones de cada
   jornada (normalmente el jueves o el viernes anterior).
-- Premier: la API pública de premierleague.com incluye el árbitro principal de cada partido en
-  cuanto se anuncia (normalmente el lunes de la semana del partido).
+- Premier: lo da Highlightly alrededor de un día antes (ver highlightly.sync). La API pública de premierleague.com
+  no lo trae hasta ~1 h antes, aunque se anuncie días antes en su web: queda de respaldo y corrige los cambios.
 - Serie A: lo da Highlightly el mismo día del partido (ver highlightly.sync). Il Napoli Online rechaza las lecturas
   desde GitHub (403) y Sportivo24 pide a veces una comprobación de navegador: no se leen.
 - Bundesliga: no se lee. La federación alemana no permite leer sus páginas con programas y el árbitro no mejora
@@ -174,7 +174,8 @@ def _pl_referee(fid) -> str | None:
 
 
 def sync_premier(con, now: dt.datetime) -> int:
-    pending = con.execute("SELECT * FROM matches WHERE league='E0' AND referee IS NULL AND kickoff_utc > ? "
+    pending = con.execute("SELECT * FROM matches WHERE league='E0' AND (referee IS NULL OR "
+                          "referee_source='highlightly') AND kickoff_utc > ? "
                           "AND kickoff_utc < ?", (now.strftime(FMT), (now + dt.timedelta(days=DAYS_AHEAD)).strftime(FMT))
                           ).fetchall()
     if not pending:
@@ -191,9 +192,10 @@ def sync_premier(con, now: dt.datetime) -> int:
         if m is None:
             continue
         ref = _pl_referee(f["id"])
-        if ref:
-            con.execute("UPDATE matches SET referee=?, referee_source='premierleague.com' "
-                        "WHERE match_key=? AND referee IS NULL", (ref, m["match_key"]))
+        # el que ya puso Highlightly solo se toca si han cambiado de árbitro
+        if ref and not (m["referee"] and same_english(ref, m["referee"])):
+            con.execute("UPDATE matches SET referee=?, referee_source='premierleague.com' WHERE match_key=?",
+                        (ref, m["match_key"]))
             n += 1
     return n
 
@@ -235,6 +237,28 @@ def italian_referee(raw: str, known: list[str]) -> str:
         got = referee_from_surname(f"{last} {first[0]}.", known)
         return got if got in known else f"{first} {last}"
     return raw.strip()
+
+
+# Nombres de pila que Highlightly escribe enteros y el historial, abreviados con otra inicial
+NICKNAMES = {"anthony": "tony", "robert": "bobby", "william": "billy"}
+
+
+def same_english(a: str, b: str) -> bool:
+    """¿El mismo árbitro? 'Christopher Kavanagh' y 'Chris Kavanagh' sí; 'Lewis Smith' y 'Joshua Smith' no."""
+    ta, tb = (names.strip_accents(x).lower().replace(".", " ").split() for x in (a, b))
+    if not ta or not tb or ta[-1] != tb[-1]:
+        return False
+    return ta[0][0] == tb[0][0] or NICKNAMES.get(ta[0]) == tb[0] or NICKNAMES.get(tb[0]) == ta[0]
+
+
+def english_referee(raw: str, known: list[str]) -> str:
+    """'Kavanagh, Christopher' (Highlightly) -> 'Chris Kavanagh', como está en el historial. Si no es de los
+    conocidos o hay dos posibles, se queda con el nombre recibido."""
+    last, _, first = (x.strip() for x in raw.partition(","))
+    name = f"{first} {last}".strip()
+    counts = Counter(k for k in known if same_english(name, k))
+    exact = [k for k in counts if k.lower() == name.lower()]
+    return exact[0] if exact else next(iter(counts)) if len(counts) == 1 else name
 
 
 def sync(con) -> dict:
