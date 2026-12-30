@@ -257,7 +257,8 @@ def _update_champions(con, cl: list[dict], now: str) -> dict:
         n += 1
         if m["status"] in FINISHED and m["hg"] is not None:
             row = con.execute("SELECT * FROM matches WHERE match_key=?", (key,)).fetchone()
-            st = champions._hl_stats(row)
+            # Las estadísticas de un partido con prórroga cuentan 120 minutos: no sirven para comprobar el pronóstico
+            st = {} if m.get("extra_time") else champions._hl_stats(row)
             res = {"hg": m["hg"], "ag": m["ag"], "hthg": m["ht_h"], "htag": m["ht_a"]}
             for k in ("hc", "ac", "hk", "ak", "hr", "ar", "hst", "ast", "hxg", "axg"):
                 v = st.get(k)
@@ -649,8 +650,10 @@ def evaluate() -> dict:
     now = _iso(_utcnow())
     n = 0
     with db.connect() as con:
+        # Un resultado decidido en los despachos no dice nada del pronóstico
+        con.execute("DELETE FROM evaluations WHERE match_key IN (SELECT match_key FROM matches WHERE status='AWARDED')")
         rows = con.execute("SELECT m.match_key, m.kickoff_utc, o.* FROM matches m JOIN outcomes o "
-                           "USING(match_key) WHERE m.kickoff_utc < ?", (now,)).fetchall()
+                           "USING(match_key) WHERE m.kickoff_utc < ? AND m.status IS NOT 'AWARDED'", (now,)).fetchall()
         for r in rows:
             p = db.latest_prediction(con, r["match_key"], before=r["kickoff_utc"])
             if p is None:

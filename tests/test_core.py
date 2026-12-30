@@ -796,8 +796,52 @@ def test_web_rounds():
       const m = (key, league, matchday, kickoff) => ({ key, league, matchday, kickoff });
       const rs = roundsOf([m("CL-2026-A-PSV", "CL", 1, "2026-09-10"), m("CL-2026-A-B-LAST_16", "CL", 1, "2027-03-10"),
         m("CL-2026-B-A-LAST_16", "CL", 2, "2027-03-17"), m("E0-2026-A-B", "E0", 1, "2026-08-10"),
-        m("E0-2027-A-B", "E0", 1, "2027-08-10"), m("CL-2026-A-B-FINAL", "CL", null, "2027-05-30")]);
+        m("E0-2027-A-B", "E0", 1, "2027-08-10"), m("E0-2026-C-D", "E0", 1, "2027-02-10"), m("E0-2026-E-F", "E0", 1, "2026-08-11"), m("CL-2026-A-B-FINAL", "CL", null, "2027-05-30")]);
       console.log(JSON.stringify(rs.map((r) => [r.id, r.name, r.ms.length])));"""
     out = json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout)
     assert out == [["E0|2027|1", "Jornada 1", 1], ["CL|2026|FINAL", "Final", 1], ["CL|2026|LAST_16", "Octavos", 2],
-                   ["CL|2026|1", "Jornada 1", 1], ["E0|2026|1", "Jornada 1", 1]]
+                   ["CL|2026|1", "Jornada 1", 1], ["E0|2026|1", "Jornada 1", 3]]
+
+
+def test_extra_time_counts_90_minutes(monkeypatch):
+    from pronosticador import fdorg
+    base = {"utcDate": "2027-03-10T20:00:00Z", "status": "FINISHED"}
+    reg = {**base, "score": {"duration": "REGULAR", "fullTime": {"home": 2, "away": 0}}}
+    pens = {**base, "score": {"duration": "PENALTY_SHOOTOUT", "fullTime": {"home": 6, "away": 5},
+                              "regularTime": {"home": 1, "away": 1}, "extraTime": {"home": 0, "away": 0}}}
+    monkeypatch.setattr(fdorg, "_get", lambda *a, **k: {"matches": [reg, pens]})
+    a, b = fdorg.competition_matches("CL")
+    assert (a["hg"], a["ag"], a["extra_time"]) == (2, 0, False)
+    assert (b["hg"], b["ag"], b["extra_time"]) == (1, 1, True)
+
+
+def test_next_rounds_enter_alone(tmp_path, monkeypatch):
+    """Resultado sin estadísticas, provisionales y oficiales; aplazado; y ganado en los despachos."""
+    from pronosticador import config, pipeline
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "x.sqlite")
+    monkeypatch.setattr(config, "SITE_DATA_DIR", tmp_path)
+    g = goal_markets(np.outer([.3, .4, .3], [.5, .3, .2]))
+    pay = {"goals": g, "sot": {"mean": 9.0, "mean_home": 5.0, "mean_away": 4.0, "over_8.5": 0.6}, "red": {"p_any": 0.1, "expected": 0.1}}
+    now = dt.datetime.now(dt.timezone.utc)
+    iso = lambda days: (now + dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    with db.connect() as con:
+        for k, status, kick in (("SP1-2026-A-B", "FINISHED", -1), ("SP1-2026-C-D", "POSTPONED", -1), ("SP1-2026-E-F", "AWARDED", -1)):
+            _, _, h, a = k.split("-")
+            con.execute("INSERT INTO matches(match_key, league, season, matchday, kickoff_utc, home, away, status) VALUES (?,'SP1',2026,18,?,?,?,?)",
+                        (k, iso(kick), h, a, status))
+            con.execute("INSERT INTO predictions(match_key, created_at, kickoff_utc, model_version, payload) VALUES (?,?,?,'1',?)",
+                        (k, iso(-2), iso(kick), json.dumps(pay)))
+        for k in ("SP1-2026-A-B", "SP1-2026-E-F"):
+            con.execute("INSERT INTO outcomes(match_key, hg, ag, source) VALUES (?, 3, 0, 'football-data.org')", (k,))
+
+    def published():
+        pipeline.evaluate()
+        pipeline.build_site()
+        return json.loads((tmp_path / "history.json").read_text())["matches"]
+    (m,) = published()
+    assert m["key"] == "SP1-2026-A-B" and m["result"]["hst"] is None and m["provisional"]
+    for src, prov in (("football-data.org+espn", True), ("football-data.co.uk", False)):
+        with db.connect() as con:
+            con.execute("UPDATE outcomes SET hst=6, ast=4, source=? WHERE match_key='SP1-2026-A-B'", (src,))
+        (m,) = published()
+        assert (m["result"]["hst"], m["provisional"], m["prediction"]["sot"]["over_8.5"]) == (6, prov, 0.6)

@@ -497,7 +497,9 @@ function roundsOf(ms) {
     if (m.kickoff > x.last) x.last = m.kickoff;
     if (m.kickoff < x.first) x.first = m.kickoff;
   }
-  return [...rs.values()].sort((a, b) => b.last.localeCompare(a.last));
+  // Se ordenan por el partido central: uno aplazado meses no convierte una jornada vieja en la última
+  for (const x of rs.values()) x.mid = x.ms.map((m) => m.kickoff).sort()[Math.floor((x.ms.length - 1) / 2)];
+  return [...rs.values()].sort((a, b) => b.mid.localeCompare(a.mid));
 }
 
 function reportMatches(sel, ms) {
@@ -723,7 +725,7 @@ function renderReport() {
     Las líneas de un mismo mercado suelen acertar o fallar juntas: por eso se da también la cifra solo con las principales.`}
     <b>Esperado</b> = media de las probabilidades que se dieron: si el modelo está bien calibrado, el acierto real debería parecerse.
     <b>Dif.</b> = puntos de acierto por encima (verde) o por debajo (rojo) de lo esperado. 
-    Las paradas se calculan: remates a puerta menos goles. Córners, tarjetas, remates y goles de la 1ª parte llegan de ESPN a las pocas horas del partido como provisionales (*) y se
+    Si hay prórroga, cuenta el resultado a los 90 minutos. Las paradas se calculan: remates a puerta menos goles. Córners, tarjetas, remates y goles de la 1ª parte llegan de ESPN a las pocas horas del partido como provisionales (*) y se
     sustituyen por los oficiales de football-data.co.uk cuando se publican (2-5 días); el informe se recalcula solo.${provN ? ` Ahora mismo hay ${provN} pronósticos evaluados con datos provisionales.` : ""}</p>`)}`;
   html += roundsSection(rounds, wanted) + marketsSection(all);
   html += `<h2>Más detalle: ${esc(opts.find(([v]) => v === S.rep.sel)[1])}</h2>`;
