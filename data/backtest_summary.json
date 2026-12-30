@@ -11,7 +11,7 @@
   "ridge": 0.5,
   "use_xg": true
  },
- "generated_at": "2026-12-28T14:52:02Z",
+ "generated_at": "2026-12-30T19:07:10Z",
  "leagues": {
   "SP1": {
    "overall": {
@@ -79,6 +79,368 @@
     "sot_mae": 2.4004388562675754,
     "saves_mae": 2.0325022927179686
    },
+   "markets": [
+    {
+     "label": "1X2",
+     "n": 1312,
+     "hits": 694,
+     "exp": 664.1,
+     "base": 594,
+     "only": 187,
+     "only_base": 87
+    },
+    {
+     "label": "Más/menos 0,5 goles",
+     "n": 1312,
+     "hits": 1231,
+     "exp": 1204.1,
+     "base": 1231,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 1,5 goles",
+     "n": 1312,
+     "hits": 977,
+     "exp": 953.7,
+     "base": 980,
+     "only": 1,
+     "only_base": 4
+    },
+    {
+     "label": "Más/menos 2,5 goles",
+     "n": 1312,
+     "hits": 772,
+     "exp": 777.4,
+     "base": 663,
+     "only": 330,
+     "only_base": 221
+    },
+    {
+     "label": "Más/menos 3,5 goles",
+     "n": 1312,
+     "hits": 956,
+     "exp": 959.3,
+     "base": 961,
+     "only": 15,
+     "only_base": 20
+    },
+    {
+     "label": "Más/menos 4,5 goles",
+     "n": 1312,
+     "hits": 1114,
+     "exp": 1136.3,
+     "base": 1115,
+     "only": 0,
+     "only_base": 1
+    },
+    {
+     "label": "Ambos marcan",
+     "n": 1312,
+     "hits": 717,
+     "exp": 740.0,
+     "base": 706,
+     "only": 361,
+     "only_base": 350
+    },
+    {
+     "label": "Portería a cero del local",
+     "n": 1312,
+     "hits": 910,
+     "exp": 872.0,
+     "base": 908,
+     "only": 41,
+     "only_base": 39
+    },
+    {
+     "label": "Portería a cero del visitante",
+     "n": 1312,
+     "hits": 1029,
+     "exp": 985.5,
+     "base": 1029,
+     "only": 1,
+     "only_base": 1
+    },
+    {
+     "label": "Más/menos 0,5 goles en la 1ª parte",
+     "n": 1312,
+     "hits": 904,
+     "exp": 893.7,
+     "base": 904,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 1,5 goles en la 1ª parte",
+     "n": 1312,
+     "hits": 879,
+     "exp": 890.9,
+     "base": 877,
+     "only": 6,
+     "only_base": 4
+    },
+    {
+     "label": "Más/menos 2,5 goles en la 1ª parte",
+     "n": 1312,
+     "hits": 1159,
+     "exp": 1162.3,
+     "base": 1159,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 18,5 remates",
+     "n": 1312,
+     "hits": 1111,
+     "exp": 1108.2,
+     "base": 1113,
+     "only": 0,
+     "only_base": 2
+    },
+    {
+     "label": "Más/menos 20,5 remates",
+     "n": 1312,
+     "hits": 985,
+     "exp": 977.8,
+     "base": 982,
+     "only": 46,
+     "only_base": 43
+    },
+    {
+     "label": "Más/menos 22,5 remates",
+     "n": 1312,
+     "hits": 849,
+     "exp": 871.9,
+     "base": 839,
+     "only": 183,
+     "only_base": 173
+    },
+    {
+     "label": "Más/menos 24,5 remates",
+     "n": 1312,
+     "hits": 803,
+     "exp": 851.8,
+     "base": 662,
+     "only": 450,
+     "only_base": 309
+    },
+    {
+     "label": "Más/menos 26,5 remates",
+     "n": 1312,
+     "hits": 888,
+     "exp": 920.0,
+     "base": 823,
+     "only": 151,
+     "only_base": 86
+    },
+    {
+     "label": "Más/menos 6,5 remates a puerta",
+     "n": 1312,
+     "hits": 962,
+     "exp": 941.7,
+     "base": 968,
+     "only": 14,
+     "only_base": 20
+    },
+    {
+     "label": "Más/menos 7,5 remates a puerta",
+     "n": 1312,
+     "hits": 830,
+     "exp": 826.6,
+     "base": 827,
+     "only": 180,
+     "only_base": 177
+    },
+    {
+     "label": "Más/menos 8,5 remates a puerta",
+     "n": 1312,
+     "hits": 765,
+     "exp": 812.5,
+     "base": 666,
+     "only": 298,
+     "only_base": 199
+    },
+    {
+     "label": "Más/menos 9,5 remates a puerta",
+     "n": 1312,
+     "hits": 869,
+     "exp": 891.7,
+     "base": 830,
+     "only": 110,
+     "only_base": 71
+    },
+    {
+     "label": "Más/menos 10,5 remates a puerta",
+     "n": 1312,
+     "hits": 991,
+     "exp": 999.9,
+     "base": 978,
+     "only": 32,
+     "only_base": 19
+    },
+    {
+     "label": "Más/menos 3,5 paradas",
+     "n": 1312,
+     "hits": 1080,
+     "exp": 1069.1,
+     "base": 1080,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 4,5 paradas",
+     "n": 1312,
+     "hits": 904,
+     "exp": 886.7,
+     "base": 908,
+     "only": 16,
+     "only_base": 20
+    },
+    {
+     "label": "Más/menos 5,5 paradas",
+     "n": 1312,
+     "hits": 707,
+     "exp": 772.7,
+     "base": 713,
+     "only": 300,
+     "only_base": 306
+    },
+    {
+     "label": "Más/menos 6,5 paradas",
+     "n": 1312,
+     "hits": 818,
+     "exp": 850.9,
+     "base": 802,
+     "only": 82,
+     "only_base": 66
+    },
+    {
+     "label": "Más/menos 7,5 paradas",
+     "n": 1312,
+     "hits": 979,
+     "exp": 996.6,
+     "base": 982,
+     "only": 9,
+     "only_base": 12
+    },
+    {
+     "label": "Más/menos 7,5 córners",
+     "n": 1312,
+     "hits": 941,
+     "exp": 943.0,
+     "base": 946,
+     "only": 0,
+     "only_base": 5
+    },
+    {
+     "label": "Más/menos 8,5 córners",
+     "n": 1312,
+     "hits": 790,
+     "exp": 808.3,
+     "base": 783,
+     "only": 105,
+     "only_base": 98
+    },
+    {
+     "label": "Más/menos 9,5 córners",
+     "n": 1312,
+     "hits": 745,
+     "exp": 769.1,
+     "base": 686,
+     "only": 287,
+     "only_base": 228
+    },
+    {
+     "label": "Más/menos 10,5 córners",
+     "n": 1312,
+     "hits": 827,
+     "exp": 852.6,
+     "base": 829,
+     "only": 62,
+     "only_base": 64
+    },
+    {
+     "label": "Más/menos 11,5 córners",
+     "n": 1312,
+     "hits": 960,
+     "exp": 973.7,
+     "base": 959,
+     "only": 10,
+     "only_base": 9
+    },
+    {
+     "label": "Más/menos 2,5 tarjetas",
+     "n": 1312,
+     "hits": 1080,
+     "exp": 1092.5,
+     "base": 1080,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 3,5 tarjetas",
+     "n": 1312,
+     "hits": 876,
+     "exp": 899.1,
+     "base": 883,
+     "only": 3,
+     "only_base": 10
+    },
+    {
+     "label": "Más/menos 4,5 tarjetas",
+     "n": 1312,
+     "hits": 740,
+     "exp": 757.8,
+     "base": 664,
+     "only": 327,
+     "only_base": 251
+    },
+    {
+     "label": "Más/menos 5,5 tarjetas",
+     "n": 1312,
+     "hits": 863,
+     "exp": 847.4,
+     "base": 856,
+     "only": 60,
+     "only_base": 53
+    },
+    {
+     "label": "Más/menos 6,5 tarjetas",
+     "n": 1312,
+     "hits": 1012,
+     "exp": 1001.3,
+     "base": 1013,
+     "only": 3,
+     "only_base": 4
+    },
+    {
+     "label": "Expulsión",
+     "n": 1312,
+     "hits": 1037,
+     "exp": 1023.2,
+     "base": 1037,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Resultado esperado",
+     "n": 1312,
+     "hits": 172,
+     "exp": 158.6,
+     "base": 188,
+     "only": 172,
+     "only_base": 188
+    },
+    {
+     "label": "Marcador más probable",
+     "n": 1312,
+     "hits": 188,
+     "exp": 169.7,
+     "base": 188,
+     "only": 92,
+     "only_base": 92
+    }
+   ],
    "by_season": {
     "2023-24": {
      "n": 380,
@@ -535,88 +897,450 @@
   },
   "E0": {
    "overall": {
-    "n": 1300,
-    "hit_1x2": 0.5246153846153846,
-    "hit_1x2_n": 1300,
-    "logloss_1x2": 0.9803192732752603,
-    "logloss_1x2_n": 1300,
-    "brier_1x2": 0.5835713539642555,
-    "brier_1x2_n": 1300,
-    "rps": 0.1990413750992597,
-    "rps_n": 1300,
-    "p_outcome": 0.41067881328069306,
-    "p_outcome_n": 1300,
-    "brier_o25": 0.2426778141339914,
-    "brier_o25_n": 1300,
-    "hit_o25": 0.573076923076923,
-    "hit_o25_n": 1300,
-    "brier_btts": 0.2458843946098131,
-    "brier_btts_n": 1300,
-    "hit_btts": 0.5623076923076923,
-    "hit_btts_n": 1300,
-    "hit_score": 0.12076923076923077,
-    "hit_score_n": 1300,
-    "hit_score_pick": 0.09923076923076923,
-    "hit_score_pick_n": 1300,
-    "mkt_logloss_1x2": 0.9684587444276671,
-    "mkt_logloss_1x2_n": 1300,
-    "mkt_rps": 0.19530350535169783,
-    "mkt_rps_n": 1300,
-    "mkt_hit_1x2": 0.5407692307692308,
-    "mkt_hit_1x2_n": 1300,
-    "mkt_brier_o25": 0.2390889803130486,
-    "mkt_brier_o25_n": 1300,
-    "corners_err": 0.06294677979245505,
-    "corners_err_n": 1300,
-    "brier_c95": 0.24224483720077558,
-    "brier_c95_n": 1300,
-    "hit_c95": 0.6053846153846154,
-    "hit_c95_n": 1300,
-    "cards_err": -0.0930844101318237,
-    "cards_err_n": 1300,
-    "brier_k45": 0.24137262860496372,
-    "brier_k45_n": 1300,
-    "hit_k45": 0.5961538461538461,
-    "hit_k45_n": 1300,
-    "fh_err": 0.007784381351767204,
-    "fh_err_n": 1300,
-    "hit_fh05": 0.7407692307692307,
-    "hit_fh05_n": 1300,
-    "hit_fh15": 0.6269230769230769,
-    "hit_fh15_n": 1300,
-    "shots_err": -0.32040189543696235,
-    "shots_err_n": 1300,
-    "sot_err": -0.049942592989619346,
-    "sot_err_n": 1300,
-    "saves_err": -0.02600757696932406,
-    "saves_err_n": 1300,
-    "brier_red": 0.10898987014101388,
-    "brier_red_n": 1300,
-    "corners_mae": 2.700761417566118,
-    "cards_mae": 1.6906418158815013,
-    "fh_mae": 0.888414775457103,
-    "shots_mae": 4.591520670440174,
-    "sot_mae": 2.4204854967851492,
-    "saves_mae": 2.0538948436542586
+    "n": 1310,
+    "hit_1x2": 0.5251908396946565,
+    "hit_1x2_n": 1310,
+    "logloss_1x2": 0.980828656726801,
+    "logloss_1x2_n": 1310,
+    "brier_1x2": 0.5839964799458637,
+    "brier_1x2_n": 1310,
+    "rps": 0.19911810782063544,
+    "rps_n": 1310,
+    "p_outcome": 0.4103332174292386,
+    "p_outcome_n": 1310,
+    "brier_o25": 0.24279435379959027,
+    "brier_o25_n": 1310,
+    "hit_o25": 0.5725190839694656,
+    "hit_o25_n": 1310,
+    "brier_btts": 0.24602364907677926,
+    "brier_btts_n": 1310,
+    "hit_btts": 0.5610687022900763,
+    "hit_btts_n": 1310,
+    "hit_score": 0.12137404580152672,
+    "hit_score_n": 1310,
+    "hit_score_pick": 0.1,
+    "hit_score_pick_n": 1310,
+    "mkt_logloss_1x2": 0.9689828661734884,
+    "mkt_logloss_1x2_n": 1310,
+    "mkt_rps": 0.19534041522057072,
+    "mkt_rps_n": 1310,
+    "mkt_hit_1x2": 0.5412213740458015,
+    "mkt_hit_1x2_n": 1310,
+    "mkt_brier_o25": 0.23943171643647201,
+    "mkt_brier_o25_n": 1310,
+    "corners_err": 0.06376384154821524,
+    "corners_err_n": 1310,
+    "brier_c95": 0.24235958226458282,
+    "brier_c95_n": 1310,
+    "hit_c95": 0.6038167938931298,
+    "hit_c95_n": 1310,
+    "cards_err": -0.09171034955194943,
+    "cards_err_n": 1310,
+    "brier_k45": 0.24175259932164178,
+    "brier_k45_n": 1310,
+    "hit_k45": 0.5946564885496183,
+    "hit_k45_n": 1310,
+    "fh_err": 0.009436684954280069,
+    "fh_err_n": 1310,
+    "hit_fh05": 0.7404580152671756,
+    "hit_fh05_n": 1310,
+    "hit_fh15": 0.6282442748091603,
+    "hit_fh15_n": 1310,
+    "shots_err": -0.3091075193886271,
+    "shots_err_n": 1310,
+    "sot_err": -0.04469140500570766,
+    "sot_err_n": 1310,
+    "saves_err": -0.025422465722975556,
+    "saves_err_n": 1310,
+    "brier_red": 0.1082680586513091,
+    "brier_red_n": 1310,
+    "corners_mae": 2.699497247552967,
+    "cards_mae": 1.6882433563844848,
+    "fh_mae": 0.8871919684620778,
+    "shots_mae": 4.577410860163787,
+    "sot_mae": 2.418078823183578,
+    "saves_mae": 2.049784403916402
    },
+   "markets": [
+    {
+     "label": "1X2",
+     "n": 1310,
+     "hits": 688,
+     "exp": 676.2,
+     "base": 564,
+     "only": 239,
+     "only_base": 115
+    },
+    {
+     "label": "Más/menos 0,5 goles",
+     "n": 1310,
+     "hits": 1245,
+     "exp": 1230.6,
+     "base": 1245,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 1,5 goles",
+     "n": 1310,
+     "hits": 1073,
+     "exp": 1032.1,
+     "base": 1073,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 2,5 goles",
+     "n": 1310,
+     "hits": 750,
+     "exp": 765.5,
+     "base": 756,
+     "only": 158,
+     "only_base": 164
+    },
+    {
+     "label": "Más/menos 3,5 goles",
+     "n": 1310,
+     "hits": 851,
+     "exp": 869.1,
+     "base": 852,
+     "only": 18,
+     "only_base": 19
+    },
+    {
+     "label": "Más/menos 4,5 goles",
+     "n": 1310,
+     "hits": 1091,
+     "exp": 1076.1,
+     "base": 1091,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Ambos marcan",
+     "n": 1310,
+     "hits": 735,
+     "exp": 750.8,
+     "base": 753,
+     "only": 127,
+     "only_base": 145
+    },
+    {
+     "label": "Portería a cero del local",
+     "n": 1310,
+     "hits": 972,
+     "exp": 945.0,
+     "base": 977,
+     "only": 15,
+     "only_base": 20
+    },
+    {
+     "label": "Portería a cero del visitante",
+     "n": 1310,
+     "hits": 1019,
+     "exp": 1016.9,
+     "base": 1021,
+     "only": 3,
+     "only_base": 5
+    },
+    {
+     "label": "Más/menos 0,5 goles en la 1ª parte",
+     "n": 1310,
+     "hits": 970,
+     "exp": 949.8,
+     "base": 970,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 1,5 goles en la 1ª parte",
+     "n": 1310,
+     "hits": 823,
+     "exp": 821.6,
+     "base": 825,
+     "only": 13,
+     "only_base": 15
+    },
+    {
+     "label": "Más/menos 2,5 goles en la 1ª parte",
+     "n": 1310,
+     "hits": 1130,
+     "exp": 1119.5,
+     "base": 1130,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 18,5 remates",
+     "n": 1310,
+     "hits": 1186,
+     "exp": 1183.1,
+     "base": 1186,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 20,5 remates",
+     "n": 1310,
+     "hits": 1093,
+     "exp": 1076.9,
+     "base": 1094,
+     "only": 2,
+     "only_base": 3
+    },
+    {
+     "label": "Más/menos 22,5 remates",
+     "n": 1310,
+     "hits": 954,
+     "exp": 942.0,
+     "base": 981,
+     "only": 24,
+     "only_base": 51
+    },
+    {
+     "label": "Más/menos 24,5 remates",
+     "n": 1310,
+     "hits": 792,
+     "exp": 835.2,
+     "base": 795,
+     "only": 195,
+     "only_base": 198
+    },
+    {
+     "label": "Más/menos 26,5 remates",
+     "n": 1310,
+     "hits": 779,
+     "exp": 830.2,
+     "base": 698,
+     "only": 281,
+     "only_base": 200
+    },
+    {
+     "label": "Más/menos 6,5 remates a puerta",
+     "n": 1310,
+     "hits": 1057,
+     "exp": 1025.6,
+     "base": 1061,
+     "only": 0,
+     "only_base": 4
+    },
+    {
+     "label": "Más/menos 7,5 remates a puerta",
+     "n": 1310,
+     "hits": 865,
+     "exp": 883.6,
+     "base": 882,
+     "only": 33,
+     "only_base": 50
+    },
+    {
+     "label": "Más/menos 8,5 remates a puerta",
+     "n": 1310,
+     "hits": 746,
+     "exp": 790.3,
+     "base": 709,
+     "only": 269,
+     "only_base": 232
+    },
+    {
+     "label": "Más/menos 9,5 remates a puerta",
+     "n": 1310,
+     "hits": 784,
+     "exp": 814.6,
+     "base": 767,
+     "only": 170,
+     "only_base": 153
+    },
+    {
+     "label": "Más/menos 10,5 remates a puerta",
+     "n": 1310,
+     "hits": 912,
+     "exp": 921.5,
+     "base": 912,
+     "only": 38,
+     "only_base": 38
+    },
+    {
+     "label": "Más/menos 3,5 paradas",
+     "n": 1310,
+     "hits": 1099,
+     "exp": 1107.0,
+     "base": 1099,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 4,5 paradas",
+     "n": 1310,
+     "hits": 939,
+     "exp": 937.4,
+     "base": 947,
+     "only": 1,
+     "only_base": 9
+    },
+    {
+     "label": "Más/menos 5,5 paradas",
+     "n": 1310,
+     "hits": 728,
+     "exp": 781.9,
+     "base": 757,
+     "only": 177,
+     "only_base": 206
+    },
+    {
+     "label": "Más/menos 6,5 paradas",
+     "n": 1310,
+     "hits": 785,
+     "exp": 809.7,
+     "base": 776,
+     "only": 130,
+     "only_base": 121
+    },
+    {
+     "label": "Más/menos 7,5 paradas",
+     "n": 1310,
+     "hits": 946,
+     "exp": 952.8,
+     "base": 946,
+     "only": 16,
+     "only_base": 16
+    },
+    {
+     "label": "Más/menos 7,5 córners",
+     "n": 1310,
+     "hits": 1021,
+     "exp": 1044.4,
+     "base": 1021,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 8,5 córners",
+     "n": 1310,
+     "hits": 903,
+     "exp": 910.9,
+     "base": 908,
+     "only": 6,
+     "only_base": 11
+    },
+    {
+     "label": "Más/menos 9,5 córners",
+     "n": 1310,
+     "hits": 791,
+     "exp": 787.5,
+     "base": 762,
+     "only": 156,
+     "only_base": 127
+    },
+    {
+     "label": "Más/menos 10,5 córners",
+     "n": 1310,
+     "hits": 721,
+     "exp": 772.1,
+     "base": 699,
+     "only": 224,
+     "only_base": 202
+    },
+    {
+     "label": "Más/menos 11,5 córners",
+     "n": 1310,
+     "hits": 877,
+     "exp": 866.3,
+     "base": 870,
+     "only": 51,
+     "only_base": 44
+    },
+    {
+     "label": "Más/menos 2,5 tarjetas",
+     "n": 1310,
+     "hits": 1006,
+     "exp": 992.6,
+     "base": 1005,
+     "only": 1,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 3,5 tarjetas",
+     "n": 1310,
+     "hits": 786,
+     "exp": 782.2,
+     "base": 788,
+     "only": 168,
+     "only_base": 170
+    },
+    {
+     "label": "Más/menos 4,5 tarjetas",
+     "n": 1310,
+     "hits": 779,
+     "exp": 831.2,
+     "base": 769,
+     "only": 93,
+     "only_base": 83
+    },
+    {
+     "label": "Más/menos 5,5 tarjetas",
+     "n": 1310,
+     "hits": 988,
+     "exp": 1008.8,
+     "base": 991,
+     "only": 1,
+     "only_base": 4
+    },
+    {
+     "label": "Más/menos 6,5 tarjetas",
+     "n": 1310,
+     "hits": 1137,
+     "exp": 1145.2,
+     "base": 1137,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Expulsión",
+     "n": 1310,
+     "hits": 1148,
+     "exp": 1157.0,
+     "base": 1148,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Resultado esperado",
+     "n": 1310,
+     "hits": 131,
+     "exp": 135.6,
+     "base": 151,
+     "only": 131,
+     "only_base": 151
+    },
+    {
+     "label": "Marcador más probable",
+     "n": 1310,
+     "hits": 159,
+     "exp": 154.3,
+     "base": 151,
+     "only": 52,
+     "only_base": 44
+    }
+   ],
    "by_season": {
     "2023-24": {
      "n": 380,
      "hit_1x2": 0.5921052631578947,
      "hit_1x2_n": 380,
-     "logloss_1x2": 0.9271631424800265,
+     "logloss_1x2": 0.9271631424468469,
      "logloss_1x2_n": 380,
-     "brier_1x2": 0.5451345659591821,
+     "brier_1x2": 0.5451345659190244,
      "brier_1x2_n": 380,
-     "rps": 0.18897249302936214,
+     "rps": 0.1889724930053115,
      "rps_n": 380,
-     "p_outcome": 0.44311696157682084,
+     "p_outcome": 0.4431169615735905,
      "p_outcome_n": 380,
-     "brier_o25": 0.23217242846868671,
+     "brier_o25": 0.23217242850037595,
      "brier_o25_n": 380,
      "hit_o25": 0.6078947368421053,
      "hit_o25_n": 380,
-     "brier_btts": 0.24093477385489714,
+     "brier_btts": 0.2409347738150054,
      "brier_btts_n": 380,
      "hit_btts": 0.5605263157894737,
      "hit_btts_n": 380,
@@ -632,56 +1356,56 @@
      "mkt_hit_1x2_n": 380,
      "mkt_brier_o25": 0.22663135583583394,
      "mkt_brier_o25_n": 380,
-     "corners_err": -0.1788778904428158,
+     "corners_err": -0.17887789044168717,
      "corners_err_n": 380,
-     "brier_c95": 0.23114560583212637,
+     "brier_c95": 0.23114560583209642,
      "brier_c95_n": 380,
      "hit_c95": 0.631578947368421,
      "hit_c95_n": 380,
-     "cards_err": -0.30966114761522845,
+     "cards_err": -0.3096611476152541,
      "cards_err_n": 380,
-     "brier_k45": 0.25239767586445844,
+     "brier_k45": 0.25239767586445594,
      "brier_k45_n": 380,
      "hit_k45": 0.5736842105263158,
      "hit_k45_n": 380,
-     "fh_err": -0.04586065166862383,
+     "fh_err": -0.04586065166862773,
      "fh_err_n": 380,
      "hit_fh05": 0.75,
      "hit_fh05_n": 380,
      "hit_fh15": 0.5868421052631579,
      "hit_fh15_n": 380,
-     "shots_err": -1.1156048618350252,
+     "shots_err": -1.1156048618250367,
      "shots_err_n": 380,
-     "sot_err": -0.5540566702292289,
+     "sot_err": -0.5540566702292316,
      "sot_err_n": 380,
-     "saves_err": -0.32623088936586897,
+     "saves_err": -0.326230889366726,
      "saves_err_n": 380,
-     "brier_red": 0.12070167454239843,
+     "brier_red": 0.12070167454239891,
      "brier_red_n": 380,
-     "corners_mae": 2.730105075684113,
-     "cards_mae": 1.718352914784359,
-     "fh_mae": 0.9025022064191166,
-     "shots_mae": 4.694653226463219,
-     "sot_mae": 2.4867115163805003,
-     "saves_mae": 2.1313429928045386
+     "corners_mae": 2.7301050756842673,
+     "cards_mae": 1.7183529147843544,
+     "fh_mae": 0.9025022064191621,
+     "shots_mae": 4.694653226462751,
+     "sot_mae": 2.4867115163804265,
+     "saves_mae": 2.131342992804582
     },
     "2024-25": {
      "n": 380,
      "hit_1x2": 0.5263157894736842,
      "hit_1x2_n": 380,
-     "logloss_1x2": 0.9742226140851764,
+     "logloss_1x2": 0.974222614067557,
      "logloss_1x2_n": 380,
-     "brier_1x2": 0.5805911478664829,
+     "brier_1x2": 0.5805911478658223,
      "brier_1x2_n": 380,
-     "rps": 0.1991170871284526,
+     "rps": 0.19911708712975912,
      "rps_n": 380,
-     "p_outcome": 0.41539601610942445,
+     "p_outcome": 0.41539601611980276,
      "p_outcome_n": 380,
-     "brier_o25": 0.24333174387686668,
+     "brier_o25": 0.24333174387461856,
      "brier_o25_n": 380,
      "hit_o25": 0.5763157894736842,
      "hit_o25_n": 380,
-     "brier_btts": 0.2472344634235591,
+     "brier_btts": 0.24723446343582087,
      "brier_btts_n": 380,
      "hit_btts": 0.5710526315789474,
      "hit_btts_n": 380,
@@ -689,64 +1413,64 @@
      "hit_score_n": 380,
      "hit_score_pick": 0.11578947368421053,
      "hit_score_pick_n": 380,
-     "mkt_logloss_1x2": 0.9667334134817072,
+     "mkt_logloss_1x2": 0.9667334134817074,
      "mkt_logloss_1x2_n": 380,
-     "mkt_rps": 0.1961019725596151,
+     "mkt_rps": 0.19610197255961512,
      "mkt_rps_n": 380,
      "mkt_hit_1x2": 0.5552631578947368,
      "mkt_hit_1x2_n": 380,
      "mkt_brier_o25": 0.24233276206713775,
      "mkt_brier_o25_n": 380,
-     "corners_err": 0.33987289682139143,
+     "corners_err": 0.3398728968217398,
      "corners_err_n": 380,
-     "brier_c95": 0.24411095975583028,
+     "brier_c95": 0.24411095975586491,
      "brier_c95_n": 380,
      "hit_c95": 0.5947368421052631,
      "hit_c95_n": 380,
-     "cards_err": 0.075389111486285,
+     "cards_err": 0.07538911148662668,
      "cards_err_n": 380,
-     "brier_k45": 0.24235084159068288,
+     "brier_k45": 0.24235084159072323,
      "brier_k45_n": 380,
      "hit_k45": 0.5842105263157895,
      "hit_k45_n": 380,
-     "fh_err": 0.026602716751992467,
+     "fh_err": 0.026602716752146795,
      "fh_err_n": 380,
      "hit_fh05": 0.7631578947368421,
      "hit_fh05_n": 380,
      "hit_fh15": 0.6236842105263158,
      "hit_fh15_n": 380,
-     "shots_err": 0.6595549322153788,
+     "shots_err": 0.6595549322380958,
      "shots_err_n": 380,
-     "sot_err": 0.31389703557325666,
+     "sot_err": 0.3138970355764887,
      "sot_err_n": 380,
-     "saves_err": 0.20881325606539294,
+     "saves_err": 0.2088132560655398,
      "saves_err_n": 380,
-     "brier_red": 0.1068307016169018,
+     "brier_red": 0.10682986637580455,
      "brier_red_n": 380,
-     "corners_mae": 2.7775143445819044,
-     "cards_mae": 1.757017157463062,
-     "fh_mae": 0.9335062081476646,
-     "shots_mae": 4.851307151890862,
-     "sot_mae": 2.439435036013103,
-     "saves_mae": 2.101663874651529
+     "corners_mae": 2.7775143445818697,
+     "cards_mae": 1.757017157463224,
+     "fh_mae": 0.9335062081477069,
+     "shots_mae": 4.851307151864609,
+     "sot_mae": 2.4394350360154484,
+     "saves_mae": 2.1016638746514023
     },
     "2025-26": {
      "n": 380,
      "hit_1x2": 0.4789473684210526,
      "hit_1x2_n": 380,
-     "logloss_1x2": 1.0226860986836692,
+     "logloss_1x2": 1.0226860986862338,
      "logloss_1x2_n": 380,
-     "brier_1x2": 0.6131824884418242,
+     "brier_1x2": 0.6131824884433092,
      "brier_1x2_n": 380,
-     "rps": 0.2072189764628803,
+     "rps": 0.2072189764645884,
      "rps_n": 380,
-     "p_outcome": 0.3845965675151165,
+     "p_outcome": 0.3845965675144348,
      "p_outcome_n": 380,
-     "brier_o25": 0.2518591654265849,
+     "brier_o25": 0.2518591654238965,
      "brier_o25_n": 380,
      "hit_o25": 0.5447368421052632,
      "hit_o25_n": 380,
-     "brier_btts": 0.24565890263733972,
+     "brier_btts": 0.24565890263824666,
      "brier_btts_n": 380,
      "hit_btts": 0.5710526315789474,
      "hit_btts_n": 380,
@@ -760,105 +1484,105 @@
      "mkt_rps_n": 380,
      "mkt_hit_1x2": 0.49473684210526314,
      "mkt_hit_1x2_n": 380,
-     "mkt_brier_o25": 0.24518657858768572,
+     "mkt_brier_o25": 0.24518657858768567,
      "mkt_brier_o25_n": 380,
-     "corners_err": -0.05367312612898084,
+     "corners_err": -0.05367312612882496,
      "corners_err_n": 380,
-     "brier_c95": 0.2480091671945754,
+     "brier_c95": 0.24800916719451038,
      "brier_c95_n": 380,
      "hit_c95": 0.5842105263157895,
      "hit_c95_n": 380,
-     "cards_err": 0.05964227091066734,
+     "cards_err": 0.05964227091077859,
      "cards_err_n": 380,
-     "brier_k45": 0.23112304925266525,
+     "brier_k45": 0.23112304925265678,
      "brier_k45_n": 380,
      "hit_k45": 0.6368421052631579,
      "hit_k45_n": 380,
-     "fh_err": 0.06024644821897356,
+     "fh_err": 0.06024644821861138,
      "fh_err_n": 380,
      "hit_fh05": 0.7157894736842105,
      "hit_fh05_n": 380,
      "hit_fh15": 0.6657894736842105,
      "hit_fh15_n": 380,
-     "shots_err": 0.03211149439117116,
+     "shots_err": 0.0321114943895313,
      "shots_err_n": 380,
-     "sot_err": 0.19761358225464554,
+     "sot_err": 0.19761358225439965,
      "sot_err_n": 380,
-     "saves_err": 0.13470798709103549,
+     "saves_err": 0.13470798709118742,
      "saves_err_n": 380,
-     "brier_red": 0.08366884268975723,
+     "brier_red": 0.08366932513794474,
      "brier_red_n": 380,
-     "corners_mae": 2.627522187620217,
-     "cards_mae": 1.6237169836768832,
-     "fh_mae": 0.8466634366528468,
-     "shots_mae": 4.282810677530725,
-     "sot_mae": 2.3225041830737725,
-     "saves_mae": 1.9362160505941444
+     "corners_mae": 2.627522187619877,
+     "cards_mae": 1.6237169836768341,
+     "fh_mae": 0.8466634366529722,
+     "shots_mae": 4.28281067752584,
+     "sot_mae": 2.322504183073672,
+     "saves_mae": 1.9362160505942136
     },
     "2026-27": {
-     "n": 160,
-     "hit_1x2": 0.46875,
-     "hit_1x2_n": 160,
-     "logloss_1x2": 1.0204234391454188,
-     "logloss_1x2_n": 160,
-     "brier_1x2": 0.6116102705742901,
-     "brier_1x2_n": 160,
-     "rps": 0.20335335070733435,
-     "rps_n": 160,
-     "p_outcome": 0.3843801880523965,
-     "p_outcome_n": 160,
-     "brier_o25": 0.2442693126298515,
-     "brier_o25_n": 160,
-     "hit_o25": 0.55,
-     "hit_o25_n": 160,
-     "brier_btts": 0.25496887390471595,
-     "brier_btts_n": 160,
-     "hit_btts": 0.525,
-     "hit_btts_n": 160,
-     "hit_score": 0.1125,
-     "hit_score_n": 160,
-     "hit_score_pick": 0.0875,
-     "hit_score_pick_n": 160,
-     "mkt_logloss_1x2": 1.0306235008991458,
-     "mkt_logloss_1x2_n": 160,
-     "mkt_rps": 0.2060342894116396,
-     "mkt_rps_n": 160,
-     "mkt_hit_1x2": 0.475,
-     "mkt_hit_1x2_n": 160,
-     "mkt_brier_o25": 0.24649006087820843,
-     "mkt_brier_o25_n": 160,
-     "corners_err": 0.2565531202209095,
-     "corners_err_n": 160,
-     "brier_c95": 0.2504831868977878,
-     "brier_c95_n": 160,
-     "hit_c95": 0.61875,
-     "hit_c95_n": 160,
-     "cards_err": -0.34156513992766135,
-     "cards_err_n": 160,
-     "brier_k45": 0.2372076364842896,
-     "brier_k45_n": 160,
-     "hit_k45": 0.58125,
-     "hit_k45_n": 160,
-     "fh_err": -0.03409962060995418,
-     "fh_err_n": 160,
-     "hit_fh05": 0.725,
-     "hit_fh05_n": 160,
-     "hit_fh15": 0.6375,
-     "hit_fh15_n": 160,
-     "shots_err": -1.5964116167576898,
-     "shots_err_n": 160,
-     "sot_err": -0.3047366935875061,
-     "sot_err_n": 160,
-     "saves_err": -0.2523761531283366,
-     "saves_err_n": 160,
-     "brier_red": 0.14643980012922642,
-     "brier_red_n": 160,
-     "corners_mae": 2.6227251989949014,
-     "cards_mae": 1.6261329962169764,
-     "fh_mae": 0.8470244039423453,
-     "shots_mae": 4.4627741896,
-     "sot_mae": 2.4508991646443183,
-     "saves_mae": 2.0359911743215973
+     "n": 170,
+     "hit_1x2": 0.4764705882352941,
+     "hit_1x2_n": 170,
+     "logloss_1x2": 1.0219896196227456,
+     "logloss_1x2_n": 170,
+     "brier_1x2": 0.6132368934257768,
+     "brier_1x2_n": 170,
+     "rps": 0.20369099845389427,
+     "rps_n": 170,
+     "p_outcome": 0.38326404501957684,
+     "p_outcome_n": 170,
+     "brier_o25": 0.24507373596402723,
+     "brier_o25_n": 170,
+     "hit_o25": 0.5470588235294118,
+     "hit_o25_n": 170,
+     "brier_btts": 0.25550757136901825,
+     "brier_btts_n": 170,
+     "hit_btts": 0.5176470588235295,
+     "hit_btts_n": 170,
+     "hit_score": 0.11764705882352941,
+     "hit_score_n": 170,
+     "hit_score_pick": 0.09411764705882353,
+     "hit_score_pick_n": 170,
+     "mkt_logloss_1x2": 1.0310055710303883,
+     "mkt_logloss_1x2_n": 170,
+     "mkt_rps": 0.20568748992707542,
+     "mkt_rps_n": 170,
+     "mkt_hit_1x2": 0.4823529411764706,
+     "mkt_hit_1x2_n": 170,
+     "mkt_brier_o25": 0.2486957874431092,
+     "mkt_brier_o25_n": 170,
+     "corners_err": 0.2514606937217378,
+     "corners_err_n": 170,
+     "brier_c95": 0.25088279005449576,
+     "brier_c95_n": 170,
+     "hit_c95": 0.6058823529411764,
+     "hit_c95_n": 170,
+     "cards_err": -0.3163602772368895,
+     "cards_err_n": 170,
+     "brier_k45": 0.24038064566101788,
+     "brier_k45_n": 170,
+     "hit_k45": 0.5705882352941176,
+     "hit_k45_n": 170,
+     "fh_err": -0.018903398615898216,
+     "fh_err_n": 170,
+     "hit_fh05": 0.7235294117647059,
+     "hit_fh05_n": 170,
+     "hit_fh15": 0.6470588235294118,
+     "hit_fh15_n": 170,
+     "shots_err": -1.434319088376976,
+     "shots_err_n": 170,
+     "sot_err": -0.24928376850650927,
+     "sot_err_n": 170,
+     "saves_err": -0.2345515561017552,
+     "saves_err_n": 170,
+     "brier_red": 0.13867545724634464,
+     "brier_red_n": 170,
+     "corners_mae": 2.6175740193982464,
+     "cards_mae": 1.611445385955282,
+     "fh_mae": 0.8400363248340137,
+     "shots_mae": 4.361618974060852,
+     "sot_mae": 2.4305645817179955,
+     "saves_mae": 2.0053697663024175
     }
    },
    "calibration": {
@@ -866,55 +1590,55 @@
      {
       "bin": "0.0-0.1",
       "n": 9,
-      "pred": 0.07637191214424334,
+      "pred": 0.07637191245764262,
       "obs": 0.0
      },
      {
       "bin": "0.1-0.2",
-      "n": 85,
-      "pred": 0.15927983587981223,
-      "obs": 0.12941176470588237
+      "n": 87,
+      "pred": 0.15957568166436467,
+      "obs": 0.12643678160919541
      },
      {
       "bin": "0.2-0.3",
-      "n": 192,
-      "pred": 0.2500912000019774,
-      "obs": 0.203125
+      "n": 195,
+      "pred": 0.25012412645619947,
+      "obs": 0.2
      },
      {
       "bin": "0.3-0.4",
-      "n": 289,
-      "pred": 0.3528600204422024,
-      "obs": 0.3494809688581315
+      "n": 292,
+      "pred": 0.3529026053442849,
+      "obs": 0.3527397260273973
      },
      {
       "bin": "0.4-0.5",
-      "n": 306,
-      "pred": 0.45070145406464107,
-      "obs": 0.4444444444444444
+      "n": 308,
+      "pred": 0.4505519200737259,
+      "obs": 0.4448051948051948
      },
      {
       "bin": "0.5-0.6",
       "n": 195,
-      "pred": 0.5480536597260567,
+      "pred": 0.5480536597338658,
       "obs": 0.5897435897435898
      },
      {
       "bin": "0.6-0.7",
       "n": 142,
-      "pred": 0.6447305016385882,
+      "pred": 0.6447305016025253,
       "obs": 0.6408450704225352
      },
      {
       "bin": "0.7-0.8",
       "n": 59,
-      "pred": 0.743030182811784,
+      "pred": 0.7430301828789277,
       "obs": 0.7966101694915254
      },
      {
       "bin": "0.8-0.9",
       "n": 22,
-      "pred": 0.8429471948675878,
+      "pred": 0.8429471948753814,
       "obs": 0.9090909090909091
      }
     ],
@@ -922,31 +1646,31 @@
      {
       "bin": "0.3-0.4",
       "n": 43,
-      "pred": 0.36896199704345156,
+      "pred": 0.36896199704808474,
       "obs": 0.4418604651162791
      },
      {
       "bin": "0.4-0.5",
-      "n": 272,
-      "pred": 0.4593720217629192,
-      "obs": 0.5257352941176471
+      "n": 276,
+      "pred": 0.4593355666917802,
+      "obs": 0.5217391304347826
      },
      {
       "bin": "0.5-0.6",
-      "n": 563,
-      "pred": 0.5517170037127082,
-      "obs": 0.5825932504440497
+      "n": 566,
+      "pred": 0.5517170111013667,
+      "obs": 0.5812720848056537
      },
      {
       "bin": "0.6-0.7",
-      "n": 371,
-      "pred": 0.6400610212257251,
-      "obs": 0.6118598382749326
+      "n": 374,
+      "pred": 0.6400215638668351,
+      "obs": 0.6096256684491979
      },
      {
       "bin": "0.7-0.8",
       "n": 45,
-      "pred": 0.731297178935012,
+      "pred": 0.7312971789412889,
       "obs": 0.7333333333333333
      }
     ],
@@ -954,37 +1678,37 @@
      {
       "bin": "0.1-0.2",
       "n": 28,
-      "pred": 0.17401254509849914,
+      "pred": 0.1740125450985203,
       "obs": 0.32142857142857145
      },
      {
       "bin": "0.2-0.3",
       "n": 260,
-      "pred": 0.2631298021362526,
+      "pred": 0.263129802136245,
       "obs": 0.33076923076923076
      },
      {
       "bin": "0.3-0.4",
-      "n": 498,
-      "pred": 0.3496339810560094,
-      "obs": 0.40763052208835343
+      "n": 504,
+      "pred": 0.34957034046382,
+      "obs": 0.4107142857142857
      },
      {
       "bin": "0.4-0.5",
-      "n": 339,
-      "pred": 0.4447798906209324,
-      "obs": 0.4277286135693215
+      "n": 342,
+      "pred": 0.44458153153680174,
+      "obs": 0.4269005847953216
      },
      {
       "bin": "0.5-0.6",
-      "n": 134,
-      "pred": 0.5376651513543388,
-      "obs": 0.5522388059701493
+      "n": 135,
+      "pred": 0.5377074435376323,
+      "obs": 0.5481481481481482
      },
      {
       "bin": "0.6-0.7",
       "n": 39,
-      "pred": 0.6323988627990652,
+      "pred": 0.632398862799311,
       "obs": 0.46153846153846156
      }
     ],
@@ -992,46 +1716,46 @@
      {
       "bin": "0.3-0.4",
       "n": 37,
-      "pred": 0.3702990013117774,
+      "pred": 0.3702990013117749,
       "obs": 0.35135135135135137
      },
      {
       "bin": "0.4-0.5",
-      "n": 239,
-      "pred": 0.4609497894529695,
-      "obs": 0.45188284518828453
+      "n": 243,
+      "pred": 0.4611590432913759,
+      "obs": 0.4567901234567901
      },
      {
       "bin": "0.5-0.6",
-      "n": 501,
-      "pred": 0.5528766248015493,
-      "obs": 0.6107784431137725
+      "n": 506,
+      "pred": 0.5530472928824598,
+      "obs": 0.6086956521739131
      },
      {
       "bin": "0.6-0.7",
       "n": 373,
-      "pred": 0.6429331673617151,
+      "pred": 0.6429331673618657,
       "obs": 0.613941018766756
      },
      {
       "bin": "0.7-0.8",
-      "n": 122,
-      "pred": 0.737936720912021,
-      "obs": 0.6721311475409836
+      "n": 123,
+      "pred": 0.7377665362588953,
+      "obs": 0.6747967479674797
      },
      {
       "bin": "0.8-0.9",
       "n": 25,
-      "pred": 0.8272626156804164,
+      "pred": 0.8272626156805348,
       "obs": 0.6
      }
     ]
    },
    "calibration_params": {
-    "n": 1300,
+    "n": 1310,
     "corners_over_9.5": [
-     0.15994024021015094,
-     0.5209165399519173
+     0.16290205106575897,
+     0.5150870114060058
     ]
    },
    "value": null
@@ -1102,6 +1826,368 @@
     "sot_mae": 2.536829666833444,
     "saves_mae": 2.1071859020647516
    },
+   "markets": [
+    {
+     "label": "1X2",
+     "n": 1044,
+     "hits": 553,
+     "exp": 546.6,
+     "base": 449,
+     "only": 175,
+     "only_base": 71
+    },
+    {
+     "label": "Más/menos 0,5 goles",
+     "n": 1044,
+     "hits": 989,
+     "exp": 983.8,
+     "base": 989,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 1,5 goles",
+     "n": 1044,
+     "hits": 867,
+     "exp": 863.3,
+     "base": 868,
+     "only": 0,
+     "only_base": 1
+    },
+    {
+     "label": "Más/menos 2,5 goles",
+     "n": 1044,
+     "hits": 651,
+     "exp": 652.3,
+     "base": 658,
+     "only": 69,
+     "only_base": 76
+    },
+    {
+     "label": "Más/menos 3,5 goles",
+     "n": 1044,
+     "hits": 613,
+     "exp": 655.8,
+     "base": 591,
+     "only": 88,
+     "only_base": 66
+    },
+    {
+     "label": "Más/menos 4,5 goles",
+     "n": 1044,
+     "hits": 813,
+     "exp": 813.5,
+     "base": 813,
+     "only": 4,
+     "only_base": 4
+    },
+    {
+     "label": "Ambos marcan",
+     "n": 1044,
+     "hits": 622,
+     "exp": 632.5,
+     "base": 631,
+     "only": 41,
+     "only_base": 50
+    },
+    {
+     "label": "Portería a cero del local",
+     "n": 1044,
+     "hits": 773,
+     "exp": 768.4,
+     "base": 780,
+     "only": 2,
+     "only_base": 9
+    },
+    {
+     "label": "Portería a cero del visitante",
+     "n": 1044,
+     "hits": 841,
+     "exp": 841.1,
+     "base": 840,
+     "only": 2,
+     "only_base": 1
+    },
+    {
+     "label": "Más/menos 0,5 goles en la 1ª parte",
+     "n": 1043,
+     "hits": 813,
+     "exp": 799.5,
+     "base": 813,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 1,5 goles en la 1ª parte",
+     "n": 1043,
+     "hits": 579,
+     "exp": 603.8,
+     "base": 578,
+     "only": 70,
+     "only_base": 69
+    },
+    {
+     "label": "Más/menos 2,5 goles en la 1ª parte",
+     "n": 1043,
+     "hits": 860,
+     "exp": 849.2,
+     "base": 860,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 18,5 remates",
+     "n": 1043,
+     "hits": 971,
+     "exp": 953.8,
+     "base": 971,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 20,5 remates",
+     "n": 1043,
+     "hits": 914,
+     "exp": 876.1,
+     "base": 912,
+     "only": 3,
+     "only_base": 1
+    },
+    {
+     "label": "Más/menos 22,5 remates",
+     "n": 1043,
+     "hits": 796,
+     "exp": 776.5,
+     "base": 803,
+     "only": 27,
+     "only_base": 34
+    },
+    {
+     "label": "Más/menos 24,5 remates",
+     "n": 1043,
+     "hits": 658,
+     "exp": 686.1,
+     "base": 664,
+     "only": 115,
+     "only_base": 121
+    },
+    {
+     "label": "Más/menos 26,5 remates",
+     "n": 1043,
+     "hits": 607,
+     "exp": 657.5,
+     "base": 525,
+     "only": 279,
+     "only_base": 197
+    },
+    {
+     "label": "Más/menos 6,5 remates a puerta",
+     "n": 1043,
+     "hits": 871,
+     "exp": 862.2,
+     "base": 871,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 7,5 remates a puerta",
+     "n": 1043,
+     "hits": 750,
+     "exp": 758.7,
+     "base": 762,
+     "only": 8,
+     "only_base": 20
+    },
+    {
+     "label": "Más/menos 8,5 remates a puerta",
+     "n": 1043,
+     "hits": 628,
+     "exp": 663.1,
+     "base": 642,
+     "only": 94,
+     "only_base": 108
+    },
+    {
+     "label": "Más/menos 9,5 remates a puerta",
+     "n": 1043,
+     "hits": 615,
+     "exp": 633.2,
+     "base": 524,
+     "only": 339,
+     "only_base": 248
+    },
+    {
+     "label": "Más/menos 10,5 remates a puerta",
+     "n": 1043,
+     "hits": 682,
+     "exp": 684.8,
+     "base": 655,
+     "only": 96,
+     "only_base": 69
+    },
+    {
+     "label": "Más/menos 3,5 paradas",
+     "n": 1043,
+     "hits": 915,
+     "exp": 906.3,
+     "base": 915,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 4,5 paradas",
+     "n": 1043,
+     "hits": 796,
+     "exp": 784.0,
+     "base": 797,
+     "only": 0,
+     "only_base": 1
+    },
+    {
+     "label": "Más/menos 5,5 paradas",
+     "n": 1043,
+     "hits": 633,
+     "exp": 647.3,
+     "base": 645,
+     "only": 78,
+     "only_base": 90
+    },
+    {
+     "label": "Más/menos 6,5 paradas",
+     "n": 1043,
+     "hits": 587,
+     "exp": 619.6,
+     "base": 571,
+     "only": 190,
+     "only_base": 174
+    },
+    {
+     "label": "Más/menos 7,5 paradas",
+     "n": 1043,
+     "hits": 700,
+     "exp": 716.3,
+     "base": 703,
+     "only": 26,
+     "only_base": 29
+    },
+    {
+     "label": "Más/menos 7,5 córners",
+     "n": 1043,
+     "hits": 781,
+     "exp": 779.5,
+     "base": 782,
+     "only": 0,
+     "only_base": 1
+    },
+    {
+     "label": "Más/menos 8,5 córners",
+     "n": 1043,
+     "hits": 646,
+     "exp": 664.6,
+     "base": 655,
+     "only": 29,
+     "only_base": 38
+    },
+    {
+     "label": "Más/menos 9,5 córners",
+     "n": 1043,
+     "hits": 559,
+     "exp": 598.9,
+     "base": 544,
+     "only": 241,
+     "only_base": 226
+    },
+    {
+     "label": "Más/menos 10,5 córners",
+     "n": 1043,
+     "hits": 630,
+     "exp": 646.0,
+     "base": 622,
+     "only": 65,
+     "only_base": 57
+    },
+    {
+     "label": "Más/menos 11,5 córners",
+     "n": 1043,
+     "hits": 720,
+     "exp": 744.8,
+     "base": 726,
+     "only": 2,
+     "only_base": 8
+    },
+    {
+     "label": "Más/menos 2,5 tarjetas",
+     "n": 1043,
+     "hits": 783,
+     "exp": 788.5,
+     "base": 783,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 3,5 tarjetas",
+     "n": 1043,
+     "hits": 622,
+     "exp": 620.2,
+     "base": 591,
+     "only": 123,
+     "only_base": 92
+    },
+    {
+     "label": "Más/menos 4,5 tarjetas",
+     "n": 1043,
+     "hits": 643,
+     "exp": 644.5,
+     "base": 646,
+     "only": 66,
+     "only_base": 69
+    },
+    {
+     "label": "Más/menos 5,5 tarjetas",
+     "n": 1043,
+     "hits": 797,
+     "exp": 785.0,
+     "base": 798,
+     "only": 0,
+     "only_base": 1
+    },
+    {
+     "label": "Más/menos 6,5 tarjetas",
+     "n": 1043,
+     "hits": 895,
+     "exp": 894.5,
+     "base": 895,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Expulsión",
+     "n": 1043,
+     "hits": 880,
+     "exp": 908.3,
+     "base": 880,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Resultado esperado",
+     "n": 1044,
+     "hits": 98,
+     "exp": 100.1,
+     "base": 107,
+     "only": 98,
+     "only_base": 107
+    },
+    {
+     "label": "Marcador más probable",
+     "n": 1044,
+     "hits": 110,
+     "exp": 119.0,
+     "base": 107,
+     "only": 28,
+     "only_base": 25
+    }
+   ],
    "by_season": {
     "2023-24": {
      "n": 306,
@@ -1548,23 +2634,23 @@
   "I1": {
    "overall": {
     "n": 1300,
-    "hit_1x2": 0.5338461538461539,
+    "hit_1x2": 0.5353846153846153,
     "hit_1x2_n": 1300,
-    "logloss_1x2": 0.9814502176337004,
+    "logloss_1x2": 0.9815490338856208,
     "logloss_1x2_n": 1300,
-    "brier_1x2": 0.5851907249162237,
+    "brier_1x2": 0.5852675892280669,
     "brier_1x2_n": 1300,
-    "rps": 0.19534476129197245,
+    "rps": 0.19535132820327814,
     "rps_n": 1300,
-    "p_outcome": 0.4033544869266372,
+    "p_outcome": 0.40334606786733973,
     "p_outcome_n": 1300,
-    "brier_o25": 0.24924562731831862,
+    "brier_o25": 0.24936131786435017,
     "brier_o25_n": 1300,
-    "hit_o25": 0.5392307692307692,
+    "hit_o25": 0.5423076923076923,
     "hit_o25_n": 1300,
-    "brier_btts": 0.2516910666338945,
+    "brier_btts": 0.2516437153470599,
     "brier_btts_n": 1300,
-    "hit_btts": 0.5192307692307693,
+    "hit_btts": 0.52,
     "hit_btts_n": 1300,
     "hit_score": 0.12923076923076923,
     "hit_score_n": 1300,
@@ -1611,6 +2697,368 @@
     "sot_mae": 2.3700602456826076,
     "saves_mae": 2.0701136893581094
    },
+   "markets": [
+    {
+     "label": "1X2",
+     "n": 1300,
+     "hits": 696,
+     "exp": 649.8,
+     "base": 532,
+     "only": 271,
+     "only_base": 107
+    },
+    {
+     "label": "Más/menos 0,5 goles",
+     "n": 1300,
+     "hits": 1201,
+     "exp": 1187.6,
+     "base": 1201,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 1,5 goles",
+     "n": 1300,
+     "hits": 962,
+     "exp": 942.9,
+     "base": 962,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 2,5 goles",
+     "n": 1300,
+     "hits": 705,
+     "exp": 745.8,
+     "base": 659,
+     "only": 245,
+     "only_base": 199
+    },
+    {
+     "label": "Más/menos 3,5 goles",
+     "n": 1300,
+     "hits": 967,
+     "exp": 963.3,
+     "base": 964,
+     "only": 7,
+     "only_base": 4
+    },
+    {
+     "label": "Más/menos 4,5 goles",
+     "n": 1300,
+     "hits": 1141,
+     "exp": 1139.7,
+     "base": 1140,
+     "only": 1,
+     "only_base": 0
+    },
+    {
+     "label": "Ambos marcan",
+     "n": 1300,
+     "hits": 676,
+     "exp": 717.3,
+     "base": 655,
+     "only": 376,
+     "only_base": 355
+    },
+    {
+     "label": "Portería a cero del local",
+     "n": 1300,
+     "hits": 892,
+     "exp": 882.7,
+     "base": 893,
+     "only": 29,
+     "only_base": 30
+    },
+    {
+     "label": "Portería a cero del visitante",
+     "n": 1300,
+     "hits": 963,
+     "exp": 949.3,
+     "base": 963,
+     "only": 7,
+     "only_base": 7
+    },
+    {
+     "label": "Más/menos 0,5 goles en la 1ª parte",
+     "n": 1300,
+     "hits": 890,
+     "exp": 871.0,
+     "base": 890,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 1,5 goles en la 1ª parte",
+     "n": 1300,
+     "hits": 889,
+     "exp": 900.4,
+     "base": 888,
+     "only": 3,
+     "only_base": 2
+    },
+    {
+     "label": "Más/menos 2,5 goles en la 1ª parte",
+     "n": 1300,
+     "hits": 1172,
+     "exp": 1163.1,
+     "base": 1172,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 18,5 remates",
+     "n": 1300,
+     "hits": 1141,
+     "exp": 1142.3,
+     "base": 1142,
+     "only": 0,
+     "only_base": 1
+    },
+    {
+     "label": "Más/menos 20,5 remates",
+     "n": 1300,
+     "hits": 1014,
+     "exp": 1017.3,
+     "base": 1019,
+     "only": 2,
+     "only_base": 7
+    },
+    {
+     "label": "Más/menos 22,5 remates",
+     "n": 1300,
+     "hits": 851,
+     "exp": 871.4,
+     "base": 871,
+     "only": 65,
+     "only_base": 85
+    },
+    {
+     "label": "Más/menos 24,5 remates",
+     "n": 1300,
+     "hits": 775,
+     "exp": 797.0,
+     "base": 693,
+     "only": 343,
+     "only_base": 261
+    },
+    {
+     "label": "Más/menos 26,5 remates",
+     "n": 1300,
+     "hits": 831,
+     "exp": 854.0,
+     "base": 809,
+     "only": 136,
+     "only_base": 114
+    },
+    {
+     "label": "Más/menos 6,5 remates a puerta",
+     "n": 1300,
+     "hits": 917,
+     "exp": 919.2,
+     "base": 924,
+     "only": 8,
+     "only_base": 15
+    },
+    {
+     "label": "Más/menos 7,5 remates a puerta",
+     "n": 1300,
+     "hits": 797,
+     "exp": 791.1,
+     "base": 776,
+     "only": 180,
+     "only_base": 159
+    },
+    {
+     "label": "Más/menos 8,5 remates a puerta",
+     "n": 1300,
+     "hits": 749,
+     "exp": 786.0,
+     "base": 700,
+     "only": 219,
+     "only_base": 170
+    },
+    {
+     "label": "Más/menos 9,5 remates a puerta",
+     "n": 1300,
+     "hits": 871,
+     "exp": 894.8,
+     "base": 867,
+     "only": 39,
+     "only_base": 35
+    },
+    {
+     "label": "Más/menos 10,5 remates a puerta",
+     "n": 1300,
+     "hits": 1009,
+     "exp": 1018.1,
+     "base": 1002,
+     "only": 12,
+     "only_base": 5
+    },
+    {
+     "label": "Más/menos 3,5 paradas",
+     "n": 1300,
+     "hits": 1025,
+     "exp": 1044.2,
+     "base": 1025,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Más/menos 4,5 paradas",
+     "n": 1300,
+     "hits": 839,
+     "exp": 859.0,
+     "base": 849,
+     "only": 22,
+     "only_base": 32
+    },
+    {
+     "label": "Más/menos 5,5 paradas",
+     "n": 1300,
+     "hits": 716,
+     "exp": 752.9,
+     "base": 665,
+     "only": 361,
+     "only_base": 310
+    },
+    {
+     "label": "Más/menos 6,5 paradas",
+     "n": 1300,
+     "hits": 821,
+     "exp": 857.5,
+     "base": 822,
+     "only": 40,
+     "only_base": 41
+    },
+    {
+     "label": "Más/menos 7,5 paradas",
+     "n": 1300,
+     "hits": 979,
+     "exp": 1007.9,
+     "base": 974,
+     "only": 7,
+     "only_base": 2
+    },
+    {
+     "label": "Más/menos 7,5 córners",
+     "n": 1300,
+     "hits": 889,
+     "exp": 900.1,
+     "base": 888,
+     "only": 8,
+     "only_base": 7
+    },
+    {
+     "label": "Más/menos 8,5 córners",
+     "n": 1300,
+     "hits": 745,
+     "exp": 772.5,
+     "base": 741,
+     "only": 142,
+     "only_base": 138
+    },
+    {
+     "label": "Más/menos 9,5 córners",
+     "n": 1300,
+     "hits": 747,
+     "exp": 762.6,
+     "base": 700,
+     "only": 220,
+     "only_base": 173
+    },
+    {
+     "label": "Más/menos 10,5 córners",
+     "n": 1300,
+     "hits": 852,
+     "exp": 862.3,
+     "base": 841,
+     "only": 43,
+     "only_base": 32
+    },
+    {
+     "label": "Más/menos 11,5 córners",
+     "n": 1300,
+     "hits": 983,
+     "exp": 979.0,
+     "base": 982,
+     "only": 7,
+     "only_base": 6
+    },
+    {
+     "label": "Más/menos 2,5 tarjetas",
+     "n": 1300,
+     "hits": 992,
+     "exp": 1005.7,
+     "base": 995,
+     "only": 4,
+     "only_base": 7
+    },
+    {
+     "label": "Más/menos 3,5 tarjetas",
+     "n": 1300,
+     "hits": 841,
+     "exp": 829.2,
+     "base": 741,
+     "only": 215,
+     "only_base": 115
+    },
+    {
+     "label": "Más/menos 4,5 tarjetas",
+     "n": 1300,
+     "hits": 844,
+     "exp": 831.0,
+     "base": 798,
+     "only": 200,
+     "only_base": 154
+    },
+    {
+     "label": "Más/menos 5,5 tarjetas",
+     "n": 1300,
+     "hits": 1003,
+     "exp": 970.0,
+     "base": 1002,
+     "only": 31,
+     "only_base": 30
+    },
+    {
+     "label": "Más/menos 6,5 tarjetas",
+     "n": 1300,
+     "hits": 1140,
+     "exp": 1106.3,
+     "base": 1141,
+     "only": 0,
+     "only_base": 1
+    },
+    {
+     "label": "Expulsión",
+     "n": 1300,
+     "hits": 1107,
+     "exp": 1089.7,
+     "base": 1107,
+     "only": 0,
+     "only_base": 0
+    },
+    {
+     "label": "Resultado esperado",
+     "n": 1300,
+     "hits": 168,
+     "exp": 154.6,
+     "base": 154,
+     "only": 168,
+     "only_base": 154
+    },
+    {
+     "label": "Marcador más probable",
+     "n": 1300,
+     "hits": 168,
+     "exp": 170.8,
+     "base": 154,
+     "only": 72,
+     "only_base": 58
+    }
+   ],
    "by_season": {
     "2023-24": {
      "n": 380,
@@ -1809,23 +3257,23 @@
     },
     "2026-27": {
      "n": 160,
-     "hit_1x2": 0.5625,
+     "hit_1x2": 0.575,
      "hit_1x2_n": 160,
-     "logloss_1x2": 0.9385189215187586,
+     "logloss_1x2": 0.9393218035656108,
      "logloss_1x2_n": 160,
-     "brier_1x2": 0.5503816965672149,
+     "brier_1x2": 0.5510062191009405,
      "brier_1x2_n": 160,
-     "rps": 0.19743655076071603,
+     "rps": 0.19748990691507465,
      "rps_n": 160,
-     "p_outcome": 0.4253888603572136,
+     "p_outcome": 0.4253204555004224,
      "p_outcome_n": 160,
-     "brier_o25": 0.24148673172078974,
+     "brier_o25": 0.2424267174072959,
      "brier_o25_n": 160,
-     "hit_o25": 0.575,
+     "hit_o25": 0.6,
      "hit_o25_n": 160,
-     "brier_btts": 0.24431666015619408,
+     "brier_btts": 0.24393193095066312,
      "brier_btts_n": 160,
-     "hit_btts": 0.5625,
+     "hit_btts": 0.56875,
      "hit_btts_n": 160,
      "hit_score": 0.0875,
      "hit_score_n": 160,
@@ -1877,44 +3325,44 @@
     "home_win": [
      {
       "bin": "0.1-0.2",
-      "n": 106,
-      "pred": 0.16463761946010713,
-      "obs": 0.12264150943396226
+      "n": 108,
+      "pred": 0.1652353549318095,
+      "obs": 0.12962962962962962
      },
      {
       "bin": "0.2-0.3",
-      "n": 249,
-      "pred": 0.24881492540725944,
-      "obs": 0.20481927710843373
+      "n": 245,
+      "pred": 0.24887784089705764,
+      "obs": 0.20408163265306123
      },
      {
       "bin": "0.3-0.4",
-      "n": 261,
-      "pred": 0.3509656476833989,
-      "obs": 0.2988505747126437
+      "n": 266,
+      "pred": 0.35207054041834834,
+      "obs": 0.29699248120300753
      },
      {
       "bin": "0.4-0.5",
-      "n": 300,
-      "pred": 0.4465911779041579,
-      "obs": 0.49333333333333335
+      "n": 293,
+      "pred": 0.4470196099926924,
+      "obs": 0.4948805460750853
      },
      {
       "bin": "0.5-0.6",
-      "n": 203,
-      "pred": 0.5509369783496058,
-      "obs": 0.5517241379310345
+      "n": 208,
+      "pred": 0.5500744984579378,
+      "obs": 0.5528846153846154
      },
      {
       "bin": "0.6-0.7",
-      "n": 131,
-      "pred": 0.6439157312704632,
-      "obs": 0.7404580152671756
+      "n": 130,
+      "pred": 0.6441541315721176,
+      "obs": 0.7384615384615385
      },
      {
       "bin": "0.7-0.8",
       "n": 45,
-      "pred": 0.7384370933969652,
+      "pred": 0.7388534077693734,
       "obs": 0.6888888888888889
      }
     ],
@@ -1927,33 +3375,33 @@
      },
      {
       "bin": "0.3-0.4",
-      "n": 250,
-      "pred": 0.36590362933926923,
-      "obs": 0.464
+      "n": 252,
+      "pred": 0.36622807090353243,
+      "obs": 0.45634920634920634
      },
      {
       "bin": "0.4-0.5",
-      "n": 592,
-      "pred": 0.4509574655832392,
-      "obs": 0.46790540540540543
+      "n": 584,
+      "pred": 0.4506624644466059,
+      "obs": 0.4674657534246575
      },
      {
       "bin": "0.5-0.6",
-      "n": 338,
-      "pred": 0.5406778961832979,
-      "obs": 0.5177514792899408
+      "n": 342,
+      "pred": 0.539571239191519,
+      "obs": 0.5233918128654971
      },
      {
       "bin": "0.6-0.7",
-      "n": 87,
-      "pred": 0.637714893990373,
-      "obs": 0.6551724137931034
+      "n": 86,
+      "pred": 0.6355474619087613,
+      "obs": 0.6395348837209303
      },
      {
       "bin": "0.7-0.8",
-      "n": 12,
-      "pred": 0.7254680321883162,
-      "obs": 0.5833333333333334
+      "n": 15,
+      "pred": 0.7268156543000076,
+      "obs": 0.6666666666666666
      }
     ],
     "cards_over_4.5": [
@@ -2041,10 +3489,10 @@
    },
    "calibration_params": {
     "n": 1300,
-    "1x2_temperature": 0.8151787449890572,
+    "1x2_temperature": 0.8161350298148633,
     "over_2.5": [
-     0.040114179225875506,
-     0.5674292915878315
+     0.038475041759309,
+     0.5574129944387853
     ]
    },
    "value": null
