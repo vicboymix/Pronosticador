@@ -758,10 +758,12 @@ def test_report_covers_every_market_and_web_matches_python():
                         "prediction": {**_slim_full(pay), "top_scores": pay["goals"]["top_scores"]}})
     if not shutil.which("node"):
         pytest.skip("hace falta node")
-    code = _web_functions(["pct", "pct1x2", "expectedScore", "LINES", "NOT_PROV", "MAIN", "total2", "comma", "picksOf", "marketStats"])
+    code = _web_functions(["pct", "pct1x2", "expectedScore", "LINES", "NOT_PROV", "MAIN", "total2", "comma", "picksOf", "marketStats"]) + "\nconst STAT_KEYS = %s;" % json.dumps(list(drift.STAT_KEYS))
     code += """
       const ms = JSON.parse(require("fs").readFileSync(0, "utf8"));
-      console.log(JSON.stringify({ stats: marketStats(ms), picks: ms.map((m) => picksOf(m).filter((x) => x.hit != null)
+      const next = picksOf({ ...ms[1], result: undefined });
+      console.log(JSON.stringify({ stats: marketStats(ms), min: { 0.6: marketStats(ms, 0.6), 0.7: marketStats(ms, 0.7), 0.8: marketStats(ms, 0.8) },
+        next: next.map((x) => [x.key, x.hit, x.real]), picks: ms.map((m) => picksOf(m).filter((x) => x.hit != null)
         .map((x) => [x.key, x.p, +x.hit, x.main])) }));"""
     web = json.loads(subprocess.run(["node", "-e", code], input=json.dumps(matches), capture_output=True, text=True, check=True).stdout)
     for a, b in zip(py, web["picks"], strict=True):
@@ -773,6 +775,14 @@ def test_report_covers_every_market_and_web_matches_python():
         s = stats[r["label"]]
         assert (s["n"], s["hits"], s["base"]) == (r["n"], r["hits"], r["base"])
         assert s["only"] - s["only_base"] == s["hits"] - s["base"] == r["only"] - r["only_base"]
+    # con seguridad mínima, igual en los dos sitios (salvo empates en cuál es la respuesta más habitual)
+    for t in drift.MIN_PROBS:
+        for r in web["min"][str(t)]:
+            v = dict(zip(drift.STAT_KEYS, stats[r["label"]]["min"][str(t)]))
+            assert (v["n"], v["hits"]) == (r["n"], r["hits"])
+            assert v["base"] == r["base"] or 2 * stats[r["label"]]["base"] == stats[r["label"]]["n"] or "arcador" in r["label"] or "Resultado" in r["label"]
+    # un partido por jugar da los mismos pronósticos, sin acierto y sin inventar resultado
+    assert len(web["next"]) == 38 and all(hit is None and real == "pendiente" for _, hit, real in web["next"])
 
 
 def test_market_stats_easy_market_has_no_advantage():
