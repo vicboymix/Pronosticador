@@ -192,13 +192,13 @@ function goodPicks(m) {
   if (!ps.length) return "";
   const txt = (x) => x.key === "1X2" ? `Gana ${x.pick.startsWith("1") ? esc(m.home) : x.pick.startsWith("2") ? esc(m.away) : "nadie (empate)"}`
     : /^Más\/menos/.test(x.key) ? esc(x.key.replace("Más/menos", x.pick.split(" ")[0] + " de")) : `${esc(x.key)}: ${esc(x.pick.split(": ").pop())}`;
-  return `<div class="good"><div class="l">★ Donde la app aporta en esta liga</div>
-    <div class="vchips">${ps.map((x) => `<span class="vchip">${txt(x)} · ${x.txt}</span>`).join("")}</div></div>`;
+  return `<div class="goodbox"><div class="l">★ Donde la app aporta en esta liga</div>
+    <div class="vchips">${ps.map((x) => `<span class="vchip${x.p < 0.6 ? " soft" : ""}">${txt(x)} · ${x.txt}</span>`).join("")}</div></div>`;
 }
 function goodLegend(ms) {
   const codes = [...new Set(ms.map((m) => m.league))], withData = codes.filter((c) => goodMarkets(c).size);
   if (!withData.length) return "";
-  return lazyDetails("★ Qué significa «donde la app aporta»", () => `<p>Son los mercados en los que, simulando temporadas pasadas de esa liga, la app acertó más que diciendo siempre lo mismo, y por más de lo que explicaría la suerte. El porcentaje es la probabilidad que da la app en este partido.</p>
+  return lazyDetails("★ Qué significa «donde la app aporta»", () => `<p>Son los mercados en los que, simulando temporadas pasadas de esa liga, la app acertó más que diciendo siempre lo mismo, y por más de lo que explicaría la suerte. El porcentaje es la probabilidad que da la app en ese partido; en gris, los que no llegan al 60%.</p>
     <p><b>No quiere decir que sea rentable apostar</b>: no se ha comparado con las cuotas. Un 55% sigue fallando casi la mitad de las veces.</p>
     ${withData.map((c) => { const g = [...goodMarkets(c).values()]; return `<p><b>${leagueName(c)}</b> (${g[0].n} partidos simulados): ${g.map((r) => `${esc(r.label.replace("Más/menos ", "más/menos "))} (acierta ${hitPct(r.hits, r.n)}, siempre igual ${hitPct(r.base, r.n)})`).join("; ")}.</p>`; }).join("")}
     ${codes.includes("CL") ? `<p class="muted">En la Champions no se marca nada: no hay simulación.</p>` : ""}`);
