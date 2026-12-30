@@ -3,6 +3,14 @@
   "date": "2026-12-30",
   "version": null,
   "type": "cambio",
+  "what": "En cada partido por jugar se marcan con ★ los mercados en los que la app gana a decir siempre lo mismo en su liga, y el informe deja ver el acierto de cada mercado solo con los pronósticos más seguros (60, 70 u 80 % o más).",
+  "why": "Saber antes del partido en qué mercados fijarse, y si acierta más cuando está más segura.",
+  "effect": "El método de cálculo no cambia. La marca sale del backtest de cada liga (z ≥ 2,5 frente a la respuesta fija más habitual), se revisa cada lunes y no se compara con las cuotas."
+ },
+ {
+  "date": "2026-12-30",
+  "version": null,
+  "type": "cambio",
   "what": "El informe comprueba todos los mercados que se pronostican, con todas sus líneas: se añaden remates, remates a puerta, paradas, porterías a cero y las líneas de goles, córners y tarjetas que faltaban. Salen las jornadas jugadas partido a partido y una tabla que compara cada mercado con decir siempre lo mismo.",
   "why": "No se podía ver en qué mercados acierta más: el informe solo contaba 10 de los 40 mercados y líneas que se pronostican, más el marcador exacto aparte, y un porcentaje alto puede deberse a que el mercado es fácil.",
   "effect": "El método de cálculo no cambia. El acierto global pasa a contar todos los mercados, así que no se puede comparar con el de antes. La vigilancia incluye ahora remates, paradas y porterías a cero."

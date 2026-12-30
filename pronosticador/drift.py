@@ -92,22 +92,30 @@ def picks(pay: dict, res: dict) -> list[tuple[str, float, int]]:
     return [(m, p, hit) for m, p, hit, _ in all_picks(pay, res) if m in WATCHED]
 
 
+STAT_KEYS = ("n", "hits", "exp", "base", "only", "only_base")
+MIN_PROBS = (0.6, 0.7, 0.8)   # seguridad mínima que se puede elegir en el informe
+
+
 def market_stats(matches: list[list[tuple[str, float, int, object]]]) -> list[dict]:
     """Acierto por mercado (all_picks de cada partido de una liga) y el que daría contestar siempre lo mismo.
 
     base = aciertos de repetir siempre lo que más veces pasó; only = aciertos nuestros que esa respuesta fija falla;
-    only_base = al revés. Con esos dos se sabe si la ventaja es mayor que la suerte."""
+    only_base = al revés. Con esos dos se sabe si la ventaja es mayor que la suerte.
+    min = lo mismo, en el orden de STAT_KEYS, contando solo los pronósticos con al menos esa probabilidad."""
     acc: dict[str, list] = {}
     for ps in matches:
         for market, p, hit, real in ps:
             acc.setdefault(market, []).append((p, hit, real))
     out = []
     for market, rows in acc.items():
-        mode, base = Counter(real for _, _, real in rows).most_common(1)[0]
-        out.append({"label": market, "n": len(rows), "hits": sum(h for _, h, _ in rows),
-                    "exp": round(sum(p for p, _, _ in rows), 1), "base": base,
-                    "only": sum(1 for _, h, real in rows if h and real != mode),
-                    "only_base": sum(1 for _, h, real in rows if not h and real == mode)})
+        mode = Counter(real for _, _, real in rows).most_common(1)[0][0]
+
+        def count(rs):
+            return (len(rs), sum(h for _, h, _ in rs), round(sum(p for p, _, _ in rs), 1),
+                    sum(1 for _, _, real in rs if real == mode), sum(1 for _, h, real in rs if h and real != mode),
+                    sum(1 for _, h, real in rs if not h and real == mode))
+        out.append({"label": market, **dict(zip(STAT_KEYS, count(rows))),
+                    "min": {str(t): list(count([r for r in rows if r[0] >= t])) for t in MIN_PROBS}})
     return out
 
 
