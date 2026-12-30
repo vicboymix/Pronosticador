@@ -257,7 +257,8 @@ def _update_champions(con, cl: list[dict], now: str) -> dict:
         n += 1
         if m["status"] in FINISHED and m["hg"] is not None:
             row = con.execute("SELECT * FROM matches WHERE match_key=?", (key,)).fetchone()
-            st = champions._hl_stats(row)
+            # Las estadísticas de un partido con prórroga cuentan 120 minutos: no sirven para comprobar el pronóstico
+            st = {} if m.get("extra_time") else champions._hl_stats(row)
             res = {"hg": m["hg"], "ag": m["ag"], "hthg": m["ht_h"], "htag": m["ht_a"]}
             for k in ("hc", "ac", "hk", "ak", "hr", "ar", "hst", "ast", "hxg", "axg"):
                 v = st.get(k)
@@ -649,8 +650,10 @@ def evaluate() -> dict:
     now = _iso(_utcnow())
     n = 0
     with db.connect() as con:
+        # Un resultado decidido en los despachos no dice nada del pronóstico
+        con.execute("DELETE FROM evaluations WHERE match_key IN (SELECT match_key FROM matches WHERE status='AWARDED')")
         rows = con.execute("SELECT m.match_key, m.kickoff_utc, o.* FROM matches m JOIN outcomes o "
-                           "USING(match_key) WHERE m.kickoff_utc < ?", (now,)).fetchall()
+                           "USING(match_key) WHERE m.kickoff_utc < ? AND m.status IS NOT 'AWARDED'", (now,)).fetchall()
         for r in rows:
             p = db.latest_prediction(con, r["match_key"], before=r["kickoff_utc"])
             if p is None:
@@ -733,7 +736,8 @@ def backtest(do_tune: bool = False, n_seasons: int = 3) -> dict:
                 cal["cards_over_4.5"] = calibration_table(*zip(*ck))
             if cc:
                 cal["corners_over_9.5"] = calibration_table(*zip(*cc))
-            summary["leagues"][lg] = {"overall": summarize(rows), "by_season": by_season, "calibration": cal,
+            markets = drift.market_stats([drift.all_picks(pay, res) for pay, res in records])
+            summary["leagues"][lg] = {"overall": summarize(rows), "markets": markets, "by_season": by_season, "calibration": cal,
                                       "calibration_params": calib_out[lg], "value": val}
     config.CALIBRATION_PATH.write_text(json.dumps(calib_out, indent=1))
     (config.DATA_DIR / "backtest_summary.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False))
@@ -771,6 +775,17 @@ def _first_version(con, key: str, final_id: int) -> dict:
                                                "prediction": _round_tree(_slim(first))}}
 
 
+def _slim_full(pay: dict) -> dict:
+    """Lo que necesita el informe: todas las líneas de todos los mercados y la media esperada de cada equipo."""
+    out = {"goals": {k: v for k, v in pay["goals"].items() if k != "top_scores"}}
+    for k in ("corners", "cards", "first_half", "shots", "sot", "saves"):
+        if k in pay:
+            out[k] = {kk: v for kk, v in pay[k].items() if kk.startswith(("mean", "over_"))}
+    if "red" in pay:
+        out["red"] = pay["red"]
+    return out
+
+
 def _slim(pay: dict) -> dict:
     g = pay["goals"]
     out = {"goals": {k: g[k] for k in ("p_home", "p_draw", "p_away", "over_1.5", "over_2.5", "over_3.5", "btts",
@@ -790,6 +805,10 @@ def _r(x, n=3):
     if x is None or (isinstance(x, float) and math.isnan(x)):
         return None
     return round(float(x), n)
+
+
+# Partidos jugados que se publican: los más recientes, con todo; los anteriores, solo con lo que usa el informe.
+HISTORY_FULL, HISTORY_MAX = 300, 1500
 
 
 # Si la última revisión antes del inicio fue hace más de esto, el pronóstico final se marca como "revisado lejos
@@ -839,7 +858,7 @@ def build_site(status: dict | None = None) -> None:
                 live_value.setdefault(lg, []).append({"won": w, "best": r["price"]})
         live_value = {lg: value.settle(b) for lg, b in live_value.items()}
         hist_rows = con.execute(
-            "SELECT e.*, m.league, m.kickoff_utc, m.home, m.away, m.referee, m.matchday, m.stage, p.payload, "
+            "SELECT e.*, m.league, m.kickoff_utc, m.home, m.away, m.referee, m.matchday, m.stage, m.season, p.payload, "
             "p.created_at AS pred_at, p.model_version, c.last_checked_utc AS checked_at, "
             "o.hg, o.ag, o.hc, o.ac, o.hk, o.ak, o.hr, o.ar, o.hs, o.as_, o.hst, o.ast, o.hthg, o.htag, "
             "o.source AS out_source "
@@ -861,16 +880,17 @@ def build_site(status: dict | None = None) -> None:
             else:
                 checks["late"] += 1
             pay = json.loads(r["payload"])
-            drift_entries.append((r["league"], drift.picks(pay, {k: r[k] for k in (
-                "hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hthg", "htag")})))
+            drift_entries.append((r["league"], drift.picks(pay, dict(r))))
             per_league.setdefault(r["league"], []).append(met)
-            rnd = r["matchday"] if r["matchday"] is not None else (r["stage"] or "?")
-            per_round.setdefault((r["league"], rnd), {"from": r["kickoff_utc"], "rows": []})
-            per_round[(r["league"], rnd)]["rows"].append(met)
-            per_round[(r["league"], rnd)]["from"] = min(per_round[(r["league"], rnd)]["from"], r["kickoff_utc"])
+            # En las eliminatorias de la Champions la jornada vuelve a empezar en 1: se agrupa por ronda
+            knockout = r["stage"] and r["stage"] != "LEAGUE_STAGE"
+            rnd = r["stage"] if knockout else r["matchday"] if r["matchday"] is not None else "?"
+            rd = per_round.setdefault((r["league"], r["season"], rnd), {"from": r["kickoff_utc"], "rows": []})
+            rd["rows"].append(met)
+            rd["from"] = min(rd["from"], r["kickoff_utc"])
             ver = (r["model_version"] or "?").split("+")[0]
             per_version.setdefault(ver, []).append(met)
-            if len(history_out) < 300:
+            if len(history_out) < HISTORY_MAX:
                 history_out.append({
                     "key": r["match_key"], "league": r["league"], "kickoff": r["kickoff_utc"],
                     "home": r["home"], "away": r["away"], "referee": r["referee"], "predicted_at": r["pred_at"],
@@ -881,15 +901,21 @@ def build_site(status: dict | None = None) -> None:
                     "result": {k: r[k] for k in ("hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst",
                                                   "ast", "hthg", "htag")},
                     "provisional": (r["out_source"] or "") != "football-data.co.uk",
-                    "prediction": _round_tree(_slim(pay) | {"top_score": pay["goals"]["top_scores"][0]["score"],
+                    "prediction": _round_tree(_slim_full(pay) | {"top_score": pay["goals"]["top_scores"][0]["score"],
                                                              "top_scores": pay["goals"]["top_scores"],
                                                              "expected_score": expected_score(pay["goals"]),
                                                              "confidence": pay.get("confidence", {}).get("level")}),
-                    "metrics": _round_tree(met), **_first_version(con, r["match_key"], r["prediction_id"])})
+                    "metrics": _round_tree(met)})
+                if len(history_out) <= HISTORY_FULL:
+                    history_out[-1].update(_first_version(con, r["match_key"], r["prediction_id"]))
+                else:
+                    history_out[-1] = {k: v for k, v in history_out[-1].items() if k in (
+                        "key", "league", "kickoff", "home", "away", "matchday", "result", "provisional",
+                        "prediction")} | {"compact": True, "metrics": {"hit_score": met.get("hit_score")}}
         live = {lg: summarize(v) for lg, v in per_league.items()}
         live["ALL"] = summarize([m for v in per_league.values() for m in v])
         rounds = [{"league": lg, "round": rnd, "from": v["from"], **yardstick(summarize(v["rows"]))}
-                  for (lg, rnd), v in per_round.items()]
+                  for (lg, _, rnd), v in per_round.items()]
         rounds.sort(key=lambda x: x["from"], reverse=True)
         versions = {v: yardstick(summarize(rows)) for v, rows in per_version.items()}
         n_preds = con.execute("SELECT COUNT(*) FROM predictions").fetchone()[0]

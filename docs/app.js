@@ -1,6 +1,6 @@
 "use strict";
-const APP_VERSION = "20261229a";   // igual que ?v= en index.html y que version.json
-const S = { data: {}, league: "", rep: { sel: "last", market: "" } };
+const APP_VERSION = "20261230a";   // igual que ?v= en index.html y que version.json
+const S = { data: {}, league: "", rep: { sel: "all", market: "", src: "live", sort: "adv" } };
 const pct = (p) => (p == null ? "–" : Math.round(p * 100) + "%");
 // 1, X y 2 en enteros que siempre suman 100: se redondea hacia abajo y los puntos que faltan van a los mayores restos
 function pct1x2(g) {
@@ -218,7 +218,8 @@ function renderResults() {
   const ms = (S.data.history?.matches || []).filter((m) => !S.league || m.league === S.league);
   if (!S.data.history) { el.innerHTML = noData(); return; }
   if (!ms.length) { el.innerHTML = `<div class="empty">Aún no hay partidos jugados con pronóstico guardado. Aparecerán aquí tras la primera jornada.</div>`; return; }
-  el.innerHTML = ms.map((m) => {
+  const old = ms.filter((m) => m.compact).length;
+  el.innerHTML = ms.filter((m) => !m.compact).map((m) => {
     const r = m.result, p = m.prediction, me = m.metrics, g = p.goals;
     const corners = r.hc != null ? r.hc + r.ac : null, cards = r.hk != null ? r.hk + r.ak : null;
     return `<div class="card">
@@ -240,6 +241,7 @@ function renderResults() {
         ${m.provisional && (corners != null || cards != null || r.hthg != null) ? `<tr><td colspan="2" class="muted">Córners, tarjetas, remates y descanso provisionales (ESPN). Se sustituyen por los oficiales de football-data.co.uk cuando se publican.</td></tr>` : ""}
         ${r.hr != null && p.red ? `<tr><td>Expulsión (${pct(p.red.p_any)})</td><td class="n">${r.hr + r.ar > 0 ? "Sí" : "No"}</td></tr>` : ""}
       </table>
+      ${lazyDetails(`Todos los mercados: ${tallyTxt(tally(picksOf(m)))}`, () => matchPicks(picksOf(m)), "")}
       ${m.first ? `<details><summary>Cómo cambió el pronóstico (${m.n_versions} versiones)</summary><table>
         <tr><th></th><th class="n">Primera</th><th class="n">Final</th></tr>
         <tr><td>Guardado</td><td class="n">${fmtDT(m.first.at)}</td><td class="n">${fmtDT(m.predicted_at)}</td></tr>
@@ -252,7 +254,7 @@ function renderResults() {
       ${m.checked_min_before != null ? `<p class="muted">${m.late_check ? "⚠️ " : ""}Última revisión ${beforeTxt(m.checked_min_before)} antes del inicio${m.late_check ? ": pudo perderse alguna novedad de última hora (árbitro, bajas)" : ""}. Versión final guardada ${beforeTxt(m.frozen_min_before)} antes.</p>` : ""}
       <div class="muted">Pronóstico congelado ${fmtDT(m.predicted_at)} · modelo ${esc((m.model_version || "").split("+")[0])} · ${leagueName(m.league)}${m.matchday ? " · J" + m.matchday : ""}</div>
     </div>`;
-  }).join("");
+  }).join("") + (old ? `<p class="muted">Los ${old} partidos anteriores están en el Informe, por jornadas.</p>` : "");
 }
 
 function metricsTable(o) {
@@ -306,7 +308,7 @@ function traceability(M) {
     <p class="muted">Vara de medir fija: siempre las mismas métricas, para comparar jornadas, versiones del modelo y backtests.
     Log-loss: cuanto más bajo, mejor; ▲ = mejor que el mercado, ▼ = peor. Errores: diferencia media con lo que pasó.</p>
     <h3>Por jornada</h3>`;
-  html += rounds.length ? `<div class="scroll"><table>${yardHead}${rounds.map((r) => yardRow(`${leagueName(r.league)} ${typeof r.round === "number" ? "J" + r.round : esc(r.round)}`, r)).join("")}</table></div>`
+  html += rounds.length ? `<div class="scroll"><table>${yardHead}${rounds.map((r) => yardRow(`${leagueName(r.league)} ${typeof r.round === "number" ? "J" + r.round : esc(STAGES[r.round] || r.round)}`, r)).join("")}</table></div>`
     : `<p class="muted">Aparecerá en cuanto se juegue la primera jornada con pronósticos guardados.</p>`;
   const ck = M.checks;
   if (ck && ck.n) html += `<h3>Revisión antes del partido</h3><p class="muted">${ck.near} de ${ck.n} partidos se revisaron en las últimas ${Math.round(ck.late_after_min / 60)} h antes del inicio${ck.late ? `; ${ck.late} se quedaron con la última revisión más lejos (⚠️ en el historial)` : ""}${ck.unknown ? `; ${ck.unknown} sin dato (anteriores a este registro)` : ""}.</p>`;
@@ -418,62 +420,241 @@ const BINS = [[0, 0.5, "Menos del 50%"], [0.5, 0.6, "50-60%"], [0.6, 0.7, "60-70
   [0.8, 0.9, "80-90%"], [0.9, 1.01, "90% o más"]];
 const binOf = (p) => BINS.findIndex(([lo, hi]) => p >= lo && p < hi);
 
+// Mercados con varias líneas. Los nombres y las reglas coinciden con all_picks (pronosticador/drift.py).
+const LINES = [
+  { market: "1ª parte", sec: "first_half", unit: "goles en la 1ª parte", lines: [0.5, 1.5, 2.5], real: (r) => [r.hthg, r.htag] },
+  { market: "Remates", sec: "shots", unit: "remates", lines: [18.5, 20.5, 22.5, 24.5, 26.5], real: (r) => [r.hs, r.as_] },
+  { market: "Remates a puerta", sec: "sot", unit: "remates a puerta", lines: [6.5, 7.5, 8.5, 9.5, 10.5], real: (r) => [r.hst, r.ast] },
+  { market: "Paradas", sec: "saves", unit: "paradas", lines: [3.5, 4.5, 5.5, 6.5, 7.5],
+    real: (r) => (r.hst == null || r.ast == null ? [null, null] : [Math.max(r.hst - r.hg, 0), Math.max(r.ast - r.ag, 0)]) },
+  { market: "Córners", sec: "corners", unit: "córners", lines: [7.5, 8.5, 9.5, 10.5, 11.5], real: (r) => [r.hc, r.ac] },
+  { market: "Tarjetas", sec: "cards", unit: "tarjetas", lines: [2.5, 3.5, 4.5, 5.5, 6.5], real: (r) => [r.hk, r.ak] },
+];
+const NOT_PROV = ["1X2", "Goles", "Ambos marcan", "Portería a cero", "Marcador exacto"];
+// Líneas principales: el informe da también el acierto solo con ellas, porque las demás dicen casi lo mismo en el mismo partido
+const MAIN = { "Goles": [1.5, 2.5, 3.5], "1ª parte": [0.5, 1.5], "Remates": [24.5], "Remates a puerta": [8.5], "Paradas": [5.5],
+  "Córners": [9.5], "Tarjetas": [4.5], "Marcador exacto": [] };
+const total2 = ([a, b]) => (a == null || b == null ? null : a + b);
+const comma = (x) => String(x).replace(".", ",");
+
 // Convierte un partido jugado en la lista de pronósticos evaluables (lo que la app daba como más probable en cada mercado).
+// key = nombre completo del mercado, con su línea; out = lo que pasó, para comparar con "decir siempre lo mismo".
 function picksOf(m) {
+  if (m._picks) return m._picks;
   const r = m.result, p = m.prediction || {}, g = p.goals || {}, out = [];
-  const add = (market, pick, prob, hit, real, txt = pct(prob)) => out.push({ m, market, pick, p: prob, hit, real, txt,
-    prov: m.provisional && !["1X2", "Goles", "Ambos marcan"].includes(market) && hit != null });
+  const add = (market, key, pick, prob, hit, real, res, txt = pct(prob), line = null) => out.push({ m, market, key, main: !MAIN[market] || MAIN[market].includes(line), pick, p: prob, hit, real, out: res, txt,
+    prov: m.provisional && !NOT_PROV.includes(market) && hit != null });
   const ou = (market, unit, line, over, total) => {
     if (over == null) return;
-    const isOver = over >= 0.5;
-    add(market, `${isOver ? "Más" : "Menos"} de ${String(line).replace(".", ",")}${unit}`, isOver ? over : 1 - over,
-      total == null ? null : (total > line) === isOver, total == null ? "pendiente" : String(total));
+    const isOver = over >= 0.5, was = total == null ? null : total > line;
+    add(market, `Más/menos ${comma(line)} ${unit}`, `${isOver ? "Más" : "Menos"} de ${comma(line)}`, isOver ? over : 1 - over,
+      was == null ? null : was === isOver, total == null ? "pendiente" : String(total), was, undefined, line);
   };
-  const goals = r.hg + r.ag;
+  const yesNo = (market, key, prob, was, yesTxt, noTxt) => {
+    if (prob == null) return;
+    const yes = prob >= 0.5;
+    add(market, key, yes ? yesTxt : noTxt, yes ? prob : 1 - prob, was == null ? null : was === yes, was == null ? "pendiente" : was ? "Sí" : "No", was);
+  };
+  const score = `${r.hg}-${r.ag}`;
   if (g.p_home != null) {
     const ps = [g.p_home, g.p_draw, g.p_away], i = ps.indexOf(Math.max(...ps));
     const real = r.hg > r.ag ? 0 : r.hg === r.ag ? 1 : 2;
-    add("1X2", ["1 (" + m.home + ")", "X (empate)", "2 (" + m.away + ")"][i], ps[i], i === real, `${r.hg}-${r.ag}`, pct1x2(g)[i]);
+    add("1X2", "1X2", ["1 (" + m.home + ")", "X (empate)", "2 (" + m.away + ")"][i], ps[i], i === real, score, real, pct1x2(g)[i]);
   }
-  ou("Goles", "", 1.5, g["over_1.5"], goals);
-  ou("Goles", "", 2.5, g["over_2.5"], goals);
-  ou("Goles", "", 3.5, g["over_3.5"], goals);
-  if (g.btts != null) {
-    const yes = g.btts >= 0.5, both = r.hg > 0 && r.ag > 0;
-    add("Ambos marcan", yes ? "Sí" : "No", yes ? g.btts : 1 - g.btts, both === yes, both ? "Sí" : "No");
+  for (const line of [0.5, 1.5, 2.5, 3.5, 4.5]) ou("Goles", "goles", line, g["over_" + line], r.hg + r.ag);
+  yesNo("Ambos marcan", "Ambos marcan", g.btts, r.hg > 0 && r.ag > 0, "Sí", "No");
+  yesNo("Portería a cero", "Portería a cero del local", g.home_cs, r.ag === 0, `${m.home}: sí`, `${m.home}: no`);
+  yesNo("Portería a cero", "Portería a cero del visitante", g.away_cs, r.hg === 0, `${m.away}: sí`, `${m.away}: no`);
+  for (const c of LINES) for (const line of c.lines) ou(c.market, c.unit, line, (p[c.sec] || {})["over_" + line], total2(c.real(r)));
+  const reds = total2([r.hr, r.ar]);
+  yesNo("Expulsión", "Expulsión", p.red?.p_any, reds == null ? null : reds > 0, "Habrá expulsión", "Sin expulsiones");
+  if (p.top_scores?.length) {
+    for (const [key, s] of [["Resultado esperado", expectedScore(g, p.top_scores)], ["Marcador más probable", p.top_scores[0]]]) {
+      add("Marcador exacto", key, `${key}: ${s.score}`, s.p, s.score === score, score, score);
+    }
   }
-  const fh = p.first_half, ht = r.hthg != null ? r.hthg + r.htag : null;
-  if (fh) { ou("1ª parte", " goles", 0.5, fh["over_0.5"], ht); ou("1ª parte", " goles", 1.5, fh["over_1.5"], ht); }
-  if (p.corners) ou("Córners", " córners", 9.5, p.corners["over_9.5"], r.hc != null ? r.hc + r.ac : null);
-  if (p.cards) ou("Tarjetas", " tarjetas", 4.5, p.cards["over_4.5"], r.hk != null ? r.hk + r.ak : null);
-  if (p.red && p.red.p_any != null) {
-    const any = p.red.p_any >= 0.5, real = r.hr != null ? r.hr + r.ar > 0 : null;
-    add("Expulsión", any ? "Habrá expulsión" : "Sin expulsiones", any ? p.red.p_any : 1 - p.red.p_any,
-      real == null ? null : real === any, real == null ? "pendiente" : real ? "Sí" : "No");
-  }
+  Object.defineProperty(m, "_picks", { value: out });
   return out;
+}
+
+// Eliminatorias de la Champions: la ronda va al final de la clave del partido y se agrupa por ella, no por jornada
+const STAGES = { PLAYOFFS: "Playoff", KNOCKOUT_ROUND_PLAY_OFFS: "Playoff", LAST_16: "Octavos", QUARTER_FINALS: "Cuartos",
+  SEMI_FINALS: "Semifinales", FINAL: "Final" };
+function roundOf(m) {
+  const season = m.key.split("-")[1], st = m.league === "CL" ? Object.keys(STAGES).find((s) => m.key.endsWith("-" + s)) : null;
+  if (!st && m.matchday == null) return null;
+  return { id: `${m.league}|${season}|${st || m.matchday}`, league: m.league, name: st ? STAGES[st] : `Jornada ${m.matchday}` };
 }
 
 function roundsOf(ms) {
   const rs = new Map();
   for (const m of ms) {
-    if (m.matchday == null) continue;
-    const id = `${m.league}|${m.matchday}`;
-    if (!rs.has(id)) rs.set(id, { id, league: m.league, md: m.matchday, last: m.kickoff });
-    if (m.kickoff > rs.get(id).last) rs.get(id).last = m.kickoff;
+    const r = roundOf(m);
+    if (!r) continue;
+    if (!rs.has(r.id)) rs.set(r.id, { ...r, first: m.kickoff, last: m.kickoff, ms: [] });
+    const x = rs.get(r.id);
+    x.ms.push(m);
+    if (m.kickoff > x.last) x.last = m.kickoff;
+    if (m.kickoff < x.first) x.first = m.kickoff;
   }
-  return [...rs.values()].sort((a, b) => b.last.localeCompare(a.last));
+  // Se ordenan por el partido central: uno aplazado meses no convierte una jornada vieja en la última
+  for (const x of rs.values()) x.mid = x.ms.map((m) => m.kickoff).sort()[Math.floor((x.ms.length - 1) / 2)];
+  return [...rs.values()].sort((a, b) => b.mid.localeCompare(a.mid));
 }
 
 function reportMatches(sel, ms) {
   if (sel === "all") return ms;
-  if (sel === "last") {
-    const latest = {};
-    for (const r of roundsOf(ms)) if (!(r.league in latest)) latest[r.league] = r.md;
-    return ms.filter((m) => latest[m.league] === m.matchday);
+  const rounds = roundsOf(ms);
+  if (sel !== "last") return rounds.find((r) => r.id === sel)?.ms || [];
+  const seen = new Set();
+  return rounds.filter((r) => !seen.has(r.league) && seen.add(r.league)).flatMap((r) => r.ms);
+}
+
+// Desplegables que se rellenan al abrirlos: con todos los mercados, dibujarlo todo de golpe haría lento el móvil
+const LAZY = new Map();
+let lazyId = 0;
+function lazyDetails(summary, body, cls = "grp") {
+  const id = "z" + ++lazyId;
+  LAZY.set(id, body);
+  return `<details class="${cls}" data-lazy="${id}"><summary>${summary}</summary></details>`;
+}
+document.addEventListener("toggle", (e) => {
+  const id = e.target.dataset?.lazy;
+  if (!id || !e.target.open || !LAZY.has(id)) return;
+  e.target.insertAdjacentHTML("beforeend", LAZY.get(id)());
+  LAZY.delete(id);
+}, true);
+
+const tally = (ps) => {
+  const done = ps.filter((x) => x.hit != null), h = done.filter((x) => x.hit).length;
+  return { n: done.length, h, wait: ps.length - done.length, exp: done.length ? done.reduce((s, x) => s + x.p, 0) / done.length : null };
+};
+const tallyTxt = (t) => t.n ? `<span class="ok">${t.h} ✓</span> <span class="bad">${t.n - t.h} ✗</span> · <b>${hitPct(t.h, t.n)}</b>${t.wait ? ` · ${t.wait} pendientes` : ""}` : `pendiente de datos`;
+
+// Todos los mercados de un partido: qué dijo la app, con qué probabilidad, qué pasó y si acertó
+function matchPicks(ps) {
+  let html = "", cur = "";
+  for (const x of ps) {
+    if (x.market !== cur) {
+      cur = x.market;
+      const c = LINES.find((l) => l.market === cur), mean = c && x.m.prediction[c.sec]?.mean;
+      const real = c || cur === "Goles" ? x.real : null;
+      html += `<tr class="fam"><th colspan="3">${esc(cur)}${real != null ? ` <span class="muted">· ${mean != null ? `se esperaban ${comma(num(mean))}, ` : ""}hubo ${esc(real)}</span>` : ""}</th></tr>`;
+    }
+    html += `<tr class="${x.hit === false ? "miss" : ""}"><td>${esc(x.pick)}</td><td class="n">${x.txt}</td><td class="n">${x.hit == null ? `<span class="muted">…</span>` : mark(x.hit)}</td></tr>`;
   }
-  const [lg, md] = sel.split("|");
-  return ms.filter((m) => m.league === lg && String(m.matchday) === md);
+  return `<table class="picks"><tr><th>La app decía</th><th class="n">Prob.</th><th></th></tr>${html}</table>
+    ${ps.some((x) => x.prov) ? `<p class="muted">Remates, córners, tarjetas y 1ª parte aún provisionales (ESPN).</p>` : ""}`;
+}
+
+const fmtShort = (iso) => new Date(iso).toLocaleDateString("es-ES", { day: "numeric", month: "short", timeZone: tz });
+function roundsSection(rounds, wanted) {
+  const block = (r) => {
+    const ps = r.ms.flatMap(picksOf).filter(wanted), t = tally(ps);
+    const left = (S.data.upcoming?.matches || []).filter((m) => roundOf(m)?.id === r.id).length;
+    const days = fmtShort(r.first) === fmtShort(r.last) ? fmtShort(r.first) : `${fmtShort(r.first)} - ${fmtShort(r.last)}`;
+    return lazyDetails(`<b>${leagueName(r.league)} · ${r.name}</b><div class="sub">${days} · ${r.ms.length} ${r.ms.length === 1 ? "partido" : "partidos"}${left ? ` (faltan ${left})` : ""}</div><div>${tallyTxt(t)}</div>`,
+      () => r.ms.slice().sort((a, b) => a.kickoff.localeCompare(b.kickoff)).map((m) => {
+        const mp = picksOf(m).filter(wanted);
+        return lazyDetails(`<b>${esc(m.home)} ${m.result.hg}-${m.result.ag} ${esc(m.away)}</b><div>${tallyTxt(tally(mp))}</div>`, () => matchPicks(mp), "grp in");
+      }).join(""));
+  };
+  const SHOW = 6, first = rounds.reduce((a, r) => (r.first < a ? r.first : a), rounds[0]?.first);
+  return `<h3>Jornadas jugadas</h3>
+    <p class="muted">Pulsa una jornada para ver sus partidos, y un partido para ver qué dijo la app en cada mercado y si acertó (✓) o falló (✗).</p>
+    ${rounds.slice(0, SHOW).map(block).join("")}
+    ${rounds.length > SHOW ? lazyDetails(`Ver ${rounds.length - SHOW} jornadas anteriores`, () => rounds.slice(SHOW).map(block).join("")) : ""}
+    ${first ? `<p class="muted">Solo salen partidos cuyo pronóstico se guardó antes de empezar; el primero es del ${fmtShort(first)}. Nada está calculado después.</p>` : ""}`;
+}
+
+// ------------------------------------------------------------------ ¿en qué mercados acierta más?
+
+const MIN_MARKET_N = 40, SURE_Z = 2.5;   // mismos umbrales que la vigilancia (drift.py)
+// Igual que market_stats (drift.py): base = aciertos de decir siempre lo que más veces pasó en esa liga
+function marketStats(ms) {
+  const acc = new Map();
+  for (const x of ms.flatMap(picksOf)) {
+    if (x.hit == null) continue;
+    const id = `${x.m.league}|${x.key}`;
+    if (!acc.has(id)) acc.set(id, []);
+    acc.get(id).push(x);
+  }
+  return [...acc.values()].map((ps) => {
+    const count = new Map();
+    for (const x of ps) count.set(x.out, (count.get(x.out) || 0) + 1);
+    const [mode, base] = [...count].reduce((a, b) => (b[1] > a[1] ? b : a));
+    return { label: ps[0].key, n: ps.length, hits: ps.filter((x) => x.hit).length, exp: ps.reduce((s, x) => s + x.p, 0), base,
+      only: ps.filter((x) => x.hit && x.out !== mode).length, only_base: ps.filter((x) => !x.hit && x.out === mode).length };
+  });
+}
+function sumMarkets(rows) {
+  const by = new Map();
+  for (const r of rows) {
+    const t = by.get(r.label) || { label: r.label, n: 0, hits: 0, exp: 0, base: 0, only: 0, only_base: 0 };
+    for (const k of ["n", "hits", "exp", "base", "only", "only_base"]) t[k] += r[k];
+    by.set(r.label, t);
+  }
+  return [...by.values()];
+}
+function verdict(r) {
+  if (r.n < MIN_MARKET_N) return ["few", "Pocos partidos"];
+  const d = r.only + r.only_base, z = d ? (r.only - r.only_base) / Math.sqrt(d) : 0;
+  if (z >= SURE_Z) return ["good", "Aporta"];
+  if (z <= -SURE_Z) return ["weak", "Flojo"];
+  return r.hits / r.n >= 0.7 ? ["easy", "Es fácil"] : ["same", "No destaca"];
+}
+const familyOf = (label) => /marcador|resultado/i.test(label) ? "Marcador exacto" : label.startsWith("Portería") ? "Portería a cero"
+  : LINES.find((c) => label.endsWith(" " + c.unit))?.market || (label.endsWith(" goles") ? "Goles" : label);
+
+function marketsSection(all) {
+  const bt = S.data.metrics?.backtest || {}, codes = S.league ? [S.league] : Object.keys(bt.leagues || {});
+  const btRows = sumMarkets(codes.flatMap((c) => bt.leagues?.[c]?.markets || []));
+  const src = btRows.length ? S.rep.src : "live";
+  let rows = src === "bt" ? btRows : sumMarkets(marketStats(all));
+  if (S.rep.market) rows = rows.filter((r) => familyOf(r.label) === S.rep.market);
+  const adv = (r) => (r.hits - r.base) / r.n;
+  rows.sort(S.rep.sort === "hit" ? (a, b) => b.hits / b.n - a.hits / a.n : (a, b) => adv(b) - adv(a));
+  const most = Math.max(0, ...rows.map((r) => r.n)), few = src === "live" && most < MIN_MARKET_N;
+  const line = (r) => {
+    const [cls, txt] = verdict(r), d = Math.round(100 * adv(r));
+    return `<tr><td>${esc(r.label)}<div><span class="verd ${cls}">${txt}</span></div></td><td class="n">${r.n}</td><td class="n"><b>${hitPct(r.hits, r.n)}</b></td>
+      <td class="n">${hitPct(r.base, r.n)}</td><td class="n ${d > 0 ? "ok" : d < 0 ? "bad" : ""}">${d > 0 ? "+" : d < 0 ? "−" : ""}${Math.abs(d)}</td></tr>`;
+  };
+  const head = `<tr><th>Mercado</th><th class="n">Part.</th><th class="n">Acierto</th><th class="n">Siempre igual</th><th class="n">Ventaja</th></tr>`;
+  const table = (rs) => `<table class="stats">${head}${rs.map(line).join("")}</table>`, SHOW = 12;
+  return `<h3>¿En qué mercados acierta más?</h3>
+    <div class="repfilters">
+      <select id="rep-src"><option value="live">Partidos reales (${all.length})</option>${btRows.length ? `<option value="bt" ${src === "bt" ? "selected" : ""}>Simulación de temporadas pasadas</option>` : ""}</select>
+      <select id="rep-sort"><option value="adv">Primero, más ventaja</option><option value="hit" ${S.rep.sort === "hit" ? "selected" : ""}>Primero, más acierto</option></select>
+    </div>
+    ${few ? `<div class="alert">Todavía hay pocos partidos (${most}): estos porcentajes pueden cambiar mucho. ${btRows.length ? "Para decidir en qué fijarte, mira la simulación de temporadas pasadas." : `Hacen falta al menos ${MIN_MARKET_N} por mercado para empezar a fiarse.`}</div>` : ""}
+    ${src === "bt" ? `<p class="muted">Esto no son pronósticos hechos en su día: es el modelo de ahora aplicado a temporadas pasadas (${esc((bt.seasons || []).map((s) => `${s}-${String(s + 1).slice(2)}`).join(", "))}), usando en cada partido solo datos anteriores. No incluye la Champions.</p>` : ""}
+    ${rows.length ? table(rows.slice(0, SHOW)) : `<p class="muted">Sin datos todavía.</p>`}
+    ${rows.length > SHOW ? lazyDetails(`Ver los otros ${rows.length - SHOW} mercados`, () => table(rows.slice(SHOW))) : ""}
+    ${lazyDetails("Cómo leer esta tabla", () => `<p><b>Acierto</b>: de cada 100 partidos, en cuántos pasó lo que la app daba como más probable.</p>
+      <p><b>Siempre igual</b>: lo que se acertaría sin saber nada, repitiendo siempre la respuesta más habitual. Por ejemplo, "más de 0,5 goles" se cumple en más de 9 de cada 10 partidos: acertarlo no tiene mérito.</p>
+      <p><b>Ventaja</b>: lo que la app acierta de más. Es lo que dice si un mercado se le da bien.</p>
+      <p><span class="verd good">Aporta</span> gana a "siempre igual" por más de lo que explicaría la suerte.<br>
+      <span class="verd easy">Es fácil</span> acierta mucho (70% o más), pero sin ventaja clara: lo haría cualquiera.<br>
+      <span class="verd same">No destaca</span> ni acierta mucho ni tiene ventaja clara.<br>
+      <span class="verd weak">Flojo</span> sería mejor decir siempre lo mismo.<br>
+      <span class="verd few">Pocos partidos</span> menos de ${MIN_MARKET_N}: aún no se puede saber.</p>
+      <p class="muted">Acertar mucho no significa ganar dinero: eso depende también de la cuota, y las cuotas de lo fácil son muy bajas.</p>`)}`;
+}
+
+// Lo que la app da como cifra (no como porcentaje): cuánto se esperaba, cuánto hubo y por cuánto se falla de media
+function figuresTable(ms, market) {
+  const rows = [{ market: "Goles", get: (p) => p.goals && [p.goals.xg_home, p.goals.xg_away], real: (r) => [r.hg, r.ag] },
+    ...LINES.map((c) => ({ market: c.market === "1ª parte" ? "Goles 1ª parte" : c.market, fam: c.market, get: (p) => p[c.sec] && [p[c.sec].mean_home, p[c.sec].mean_away], real: c.real }))]
+    .filter((c) => !market || (c.fam || c.market) === market).map((c) => {
+      const xs = ms.map((m) => [c.get(m.prediction || {}), c.real(m.result)]).filter(([e, r]) => e && total2(e) != null && total2(r) != null);
+      if (!xs.length) return "";
+      const avg = (f) => comma(num(xs.reduce((s, x) => s + f(x), 0) / xs.length));
+      return `<tr><td>${c.market}</td><td class="n">${avg(([e]) => total2(e))}</td><td class="n">${avg(([, r]) => total2(r))}</td>
+        <td class="n">±${avg(([e, r]) => Math.abs(total2(e) - total2(r)))}</td><td class="n">±${avg(([e, r]) => (Math.abs(e[0] - r[0]) + Math.abs(e[1] - r[1])) / 2)}</td></tr>`;
+    }).join("");
+  return rows && `<h3>Cifras esperadas</h3><table class="stats"><tr><th>Por partido</th><th class="n">Esperado</th><th class="n">Real</th><th class="n">Fallo medio</th><th class="n">Por equipo</th></tr>${rows}</table>
+    <p class="muted">Fallo medio = por cuánto se equivoca normalmente en un partido, por arriba o por abajo. Por equipo = lo mismo con la cifra de cada equipo.</p>`;
 }
 
 const hitPct = (h, n) => (n ? Math.round((100 * h) / n) + "%" : "–");
@@ -488,18 +669,19 @@ function statCells(ps) {
 const statHead = (first) => `<tr><th>${first}</th><th class="n">N</th><th class="n">✓</th><th class="n">✗</th><th class="n">Acierto</th><th class="n">Esp.</th><th class="n">Dif.</th></tr>`;
 
 function pickTable(ps, showMarket = true) {
-  const rows = ps.slice().sort((a, b) => b.p - a.p).map((x) => `<tr class="${x.hit === false ? "miss" : ""}">
+  const MAX = 200;
+  const rows = ps.slice().sort((a, b) => b.p - a.p).slice(0, MAX).map((x) => `<tr class="${x.hit === false ? "miss" : ""}">
     <td>${esc(x.m.home)} - ${esc(x.m.away)}<div class="sub">${leagueName(x.m.league)}${x.m.matchday ? " · J" + x.m.matchday : ""}</div></td>
-    <td>${showMarket ? `<span class="muted">${esc(x.market)}:</span> ` : ""}${esc(x.pick)}</td><td class="n">${x.txt}</td>
+    <td>${showMarket && x.market !== "Marcador exacto" ? `<span class="muted">${esc(x.market)}:</span> ` : ""}${esc(x.pick)}</td><td class="n">${x.txt}</td>
     <td class="n">${esc(x.real)}${x.prov ? ` <span class="muted" title="Provisional (ESPN)">*</span>` : ""}</td><td class="n">${x.hit == null ? "<span class=\"muted\">…</span>" : mark(x.hit)}</td></tr>`).join("");
-  return `<div class="scroll"><table class="picks"><tr><th>Partido</th><th>Pronóstico</th><th class="n">Prob.</th><th class="n">Real</th><th></th></tr>${rows}</table></div>`;
+  return `<div class="scroll"><table class="picks"><tr><th>Partido</th><th>Pronóstico</th><th class="n">Prob.</th><th class="n">Real</th><th></th></tr>${rows}</table></div>${ps.length > MAX ? `<p class="muted">Se ven los ${MAX} de mayor probabilidad, de ${ps.length}. Elige una jornada para verlos todos.</p>` : ""}`;
 }
 
 function groupBlock(title, groups, firstCol, showMarket) {
   let html = `<h3>${title}</h3><table class="stats">${statHead(firstCol)}${groups.map(([label, ps]) => `<tr><td>${esc(label)}</td>${statCells(ps)}</tr>`).join("")}</table>`;
   html += groups.filter(([, ps]) => ps.length).map(([label, ps]) => {
     const done = ps.filter((x) => x.hit != null), h = done.filter((x) => x.hit).length;
-    return `<details class="grp"><summary><b>${esc(label)}</b> · ${ps.length} pronósticos · ${h} ✓ / ${done.length - h} ✗${ps.length > done.length ? ` · ${ps.length - done.length} pendientes` : ""}</summary>${pickTable(ps, showMarket)}</details>`;
+    return lazyDetails(`<b>${esc(label)}</b> · ${ps.length} pronósticos · ${h} ✓ / ${done.length - h} ✗${ps.length > done.length ? ` · ${ps.length - done.length} pendientes` : ""}`, () => pickTable(ps, showMarket));
   }).join("");
   return html;
 }
@@ -510,41 +692,47 @@ function renderReport() {
   if (!S.data.history) { el.innerHTML = noData(); return; }
   if (!all.length) { el.innerHTML = `<div class="empty">El informe aparecerá cuando se juegue el primer partido con pronóstico guardado.</div>`; return; }
   const rounds = roundsOf(all);
-  if (S.rep.sel !== "last" && S.rep.sel !== "all" && !rounds.some((r) => r.id === S.rep.sel)) S.rep.sel = "last";
+  if (S.rep.sel !== "last" && S.rep.sel !== "all" && !rounds.some((r) => r.id === S.rep.sel)) S.rep.sel = "all";
   const ms = reportMatches(S.rep.sel, all);
-  let picks = ms.flatMap(picksOf);
-  const markets = [...new Set(all.flatMap(picksOf).map((x) => x.market))];
+  const wanted = (x) => !S.rep.market || x.market === S.rep.market;
+  const markets = [...new Set(all.flatMap(picksOf).map((x) => x.market))];   // en el orden de picksOf
   if (S.rep.market && !markets.includes(S.rep.market)) S.rep.market = "";
-  if (S.rep.market) picks = picks.filter((x) => x.market === S.rep.market);
+  const picks = ms.flatMap(picksOf).filter(wanted);
 
-  const opts = [["last", "Última jornada de cada liga"], ...rounds.map((r) => [r.id, `${leagueName(r.league)} · Jornada ${r.md}`]), ["all", `Todos los partidos jugados (${all.length})`]];
-  let html = `<h2>Informe de jornada</h2>
-    <div class="repfilters">
-      <select id="rep-sel">${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === S.rep.sel ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
-      <select id="rep-market"><option value="">Todos los mercados</option>${markets.map((k) => `<option ${k === S.rep.market ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
-    </div>`;
+  const opts = [["all", `Todos los partidos jugados (${all.length})`], ["last", "Última jornada de cada liga"], ...rounds.map((r) => [r.id, `${leagueName(r.league)} · ${r.name}`])];
+  let html = `<h2>Informe de aciertos</h2>
+    <select id="rep-market"><option value="">Todos los mercados</option>${markets.map((k) => `<option ${k === S.rep.market ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
+    <select id="rep-sel">${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === S.rep.sel ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
 
   // partidos que aún faltan de las jornadas mostradas
-  const shown = new Set(ms.map((m) => `${m.league}|${m.matchday}`));
-  const pending = (S.data.upcoming?.matches || []).filter((m) => shown.has(`${m.league}|${m.matchday}`)).length;
+  const shown = new Set(ms.map((m) => roundOf(m)?.id));
+  const pending = (S.data.upcoming?.matches || []).filter((m) => { const r = roundOf(m); return r && shown.has(r.id); }).length;
   const done = picks.filter((x) => x.hit != null), hits = done.filter((x) => x.hit).length;
   const provN = done.filter((x) => x.prov).length;
   const sc = ms.filter((m) => m.metrics?.hit_score != null), scHits = sc.filter((m) => m.metrics.hit_score).length;
   const ex = ms.filter((m) => m.prediction?.top_scores), exHits = ex.filter((m) => expectedScore(m.prediction.goals, m.prediction.top_scores).score === `${m.result.hg}-${m.result.ag}`).length;
   const inTop = ms.filter((m) => m.prediction?.top_scores), inTopHits = inTop.filter((m) => m.prediction.top_scores.some((s) => s.score === `${m.result.hg}-${m.result.ag}`)).length;
+  const tm = tally(picks.filter((x) => x.main));
   html += `<div class="grid">
     ${kpi("Partidos", ms.length + (pending ? `<div class="sub">faltan ${pending} por jugar</div>` : ""))}
     ${kpi("Pronósticos evaluados", done.length + (picks.length > done.length ? `<div class="sub">${picks.length - done.length} pendientes de datos</div>` : ""))}
     ${kpi("Acierto global", hitPct(hits, done.length) + `<div class="sub">esperado ${pct(done.length ? done.reduce((s, x) => s + x.p, 0) / done.length : null)}</div>`)}
   </div>
-  <p class="muted">Cada pronóstico es la opción que la app daba como más probable en cada mercado, en su versión final congelada antes del partido.
+  ${!S.rep.market && tm.n ? `<p class="muted">Cuenta todos los mercados con todas sus líneas. Contando solo las líneas principales: <b>${hitPct(tm.h, tm.n)}</b> (esperado ${pct(tm.exp)}).</p>` : ""}
+  ${lazyDetails("Cómo se cuenta", () => `<p class="muted">Cada pronóstico es la opción que la app daba como más probable en cada mercado, en su versión final congelada antes del partido.
+    ${S.rep.market ? "" : `<b>Qué entra en la cuenta:</b> todos los mercados y todas sus líneas, también el marcador exacto. Hasta el 30-12-2026 faltaban
+    los remates, las paradas, las porterías a cero, el marcador y muchas líneas, así que estas cifras no se pueden comparar con las de antes.
+    Las líneas de un mismo mercado suelen acertar o fallar juntas: por eso se da también la cifra solo con las principales.`}
     <b>Esperado</b> = media de las probabilidades que se dieron: si el modelo está bien calibrado, el acierto real debería parecerse.
-    <b>Dif.</b> = puntos de acierto por encima (verde) o por debajo (rojo) de lo esperado. Pulsa cada grupo para ver el detalle.
-    Córners, tarjetas, remates y goles de la 1ª parte llegan de ESPN a las pocas horas del partido como provisionales (*) y se
-    sustituyen por los oficiales de football-data.co.uk cuando se publican (2-5 días); el informe se recalcula solo.${provN ? ` Ahora mismo hay ${provN} pronósticos evaluados con datos provisionales.` : ""}</p>`;
+    <b>Dif.</b> = puntos de acierto por encima (verde) o por debajo (rojo) de lo esperado. 
+    Si hay prórroga, cuenta el resultado a los 90 minutos. Las paradas se calculan: remates a puerta menos goles. Córners, tarjetas, remates y goles de la 1ª parte llegan de ESPN a las pocas horas del partido como provisionales (*) y se
+    sustituyen por los oficiales de football-data.co.uk cuando se publican (2-5 días); el informe se recalcula solo.${provN ? ` Ahora mismo hay ${provN} pronósticos evaluados con datos provisionales.` : ""}</p>`)}`;
+  html += roundsSection(rounds, wanted) + marketsSection(all);
+  html += `<h2>Más detalle: ${esc(opts.find(([v]) => v === S.rep.sel)[1])}</h2>`;
 
   const byBin = BINS.map(([, , label], i) => [label, picks.filter((x) => binOf(x.p) === i)]).filter(([, ps]) => ps.length);
   html += groupBlock("Por tramo de probabilidad", byBin, "Probabilidad dada", true);
+  html += figuresTable(ms, S.rep.market);
   const byMarket = markets.map((k) => [k, picks.filter((x) => x.market === k)]).filter(([, ps]) => ps.length);
   if (!S.rep.market) html += groupBlock("Por mercado", byMarket, "Mercado", true);
 
@@ -560,15 +748,17 @@ function renderReport() {
         return `<tr><td>${esc(m.home)} - ${esc(m.away)}</td><td class="n">${e ? `${e.score} ${mark(e.score === real)}` : "–"}</td>
         <td class="n">${esc(m.prediction?.top_score)} ${mark(!!m.metrics?.hit_score)}</td><td class="n">${real}</td></tr>`; }).join("")}
     </table></div></details>
-    <p class="muted">El marcador exacto se lleva aparte porque su probabilidad casi nunca pasa del 15%: acertar 1 de cada 8 o 9 es lo normal.
+    <p class="muted">Aquí se ve el marcador con más detalle. Su probabilidad casi nunca pasa del 15%: acertar 1 de cada 8 o 9 es lo normal.
       El "más probable a secas" casi siempre es 1-1; el "resultado esperado" es coherente con el 1X2 y acierta un poco menos a cambio de no repetir siempre el mismo marcador.</p>`;
   }
   el.innerHTML = html;
   document.getElementById("rep-sel").addEventListener("change", (e) => { S.rep.sel = e.target.value; renderReport(); });
   document.getElementById("rep-market").addEventListener("change", (e) => { S.rep.market = e.target.value; renderReport(); });
+  document.getElementById("rep-src").addEventListener("change", (e) => { S.rep.src = e.target.value; renderReport(); });
+  document.getElementById("rep-sort").addEventListener("change", (e) => { S.rep.sort = e.target.value; renderReport(); });
 }
 
-function renderAll() { renderUpcoming(); renderResults(); renderReport(); renderMetrics(); }
+function renderAll() { LAZY.clear(); renderUpcoming(); renderResults(); renderReport(); renderMetrics(); }
 
 async function main() {
   document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => {

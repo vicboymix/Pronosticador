@@ -67,7 +67,10 @@ def competition_matches(code: str, season: int | None = None) -> list[dict]:
     out = []
     for m in data.get("matches", []):
         refs = [r.get("name") for r in (m.get("referees") or []) if r.get("type") in (None, "REFEREE")]
-        ft = (m.get("score") or {}).get("fullTime") or {}
+        score = m.get("score") or {}
+        # Con prórroga o penaltis, fullTime los incluye; los mercados se pronostican a 90 minutos
+        extra = score.get("duration") in ("EXTRA_TIME", "PENALTY_SHOOTOUT")
+        ft = score.get("regularTime" if extra else "fullTime") or {}
         out.append({
             "fd_id": m.get("id"),
             "utc": m.get("utcDate"),
@@ -80,6 +83,7 @@ def competition_matches(code: str, season: int | None = None) -> list[dict]:
             "away_name": (m.get("awayTeam") or {}).get("name"),
             "home_short": (m.get("homeTeam") or {}).get("shortName"),
             "away_short": (m.get("awayTeam") or {}).get("shortName"),
+            "extra_time": extra,
             "hg": ft.get("home"),
             "ag": ft.get("away"),
             "ht_h": ((m.get("score") or {}).get("halfTime") or {}).get("home"),
