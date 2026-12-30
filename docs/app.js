@@ -716,11 +716,11 @@ function renderReport() {
     ${kpi("Pronósticos evaluados", done.length + (picks.length > done.length ? `<div class="sub">${picks.length - done.length} pendientes de datos</div>` : ""))}
     ${kpi("Acierto global", hitPct(hits, done.length) + `<div class="sub">esperado ${pct(done.length ? done.reduce((s, x) => s + x.p, 0) / done.length : null)}</div>`)}
   </div>
-  ${!S.rep.market && tm.n ? `<p class="muted">Cuenta todos los mercados con todas sus líneas. Contando solo la línea principal de cada uno: <b>${hitPct(tm.h, tm.n)}</b> (esperado ${pct(tm.exp)}).</p>` : ""}
+  ${!S.rep.market && tm.n ? `<p class="muted">Cuenta todos los mercados con todas sus líneas. Contando solo las líneas principales: <b>${hitPct(tm.h, tm.n)}</b> (esperado ${pct(tm.exp)}).</p>` : ""}
   ${lazyDetails("Cómo se cuenta", () => `<p class="muted">Cada pronóstico es la opción que la app daba como más probable en cada mercado, en su versión final congelada antes del partido.
     ${S.rep.market ? "" : `<b>Qué entra en la cuenta:</b> todos los mercados y todas sus líneas, también el marcador exacto. Hasta el 30-12-2026 faltaban
     los remates, las paradas, las porterías a cero, el marcador y muchas líneas, así que estas cifras no se pueden comparar con las de antes.
-    Las líneas de un mismo mercado suelen acertar o fallar juntas: por eso se da también la cifra solo con la principal de cada uno.`}
+    Las líneas de un mismo mercado suelen acertar o fallar juntas: por eso se da también la cifra solo con las principales.`}
     <b>Esperado</b> = media de las probabilidades que se dieron: si el modelo está bien calibrado, el acierto real debería parecerse.
     <b>Dif.</b> = puntos de acierto por encima (verde) o por debajo (rojo) de lo esperado. 
     Las paradas se calculan: remates a puerta menos goles. Córners, tarjetas, remates y goles de la 1ª parte llegan de ESPN a las pocas horas del partido como provisionales (*) y se
