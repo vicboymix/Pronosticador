@@ -1,5 +1,6 @@
 import datetime as dt
 import json
+import math
 import sqlite3
 
 import numpy as np
@@ -716,3 +717,87 @@ def test_premier_does_not_use_quota_kept_for_other_leagues(tmp_path, monkeypatch
         b.used_today = 0
         hl.sync(con, b)
         assert "Premier League" in asked
+
+
+def _web_functions(names):
+    """Trozos de docs/app.js para probarlos con node sin navegador."""
+    import re
+    from pathlib import Path
+    src = (Path(__file__).resolve().parent.parent / "docs" / "app.js").read_text()
+    return "\n".join(re.search(rf"^(function {n}\(.*?^}}$|const {n} = .*?;(?:\s*//[^\n]*)?$)", src, re.M | re.S).group(0) for n in names)
+
+
+def test_report_covers_every_market_and_web_matches_python():
+    """El informe evalúa todas las líneas que se pronostican, y la web y Python dan lo mismo en cada partido."""
+    import shutil
+    import subprocess
+    from pronosticador import drift
+    from pronosticador.forecast import CARD_LINES, CORNER_LINES, EXTRA
+    from pronosticador.models import goal_markets
+    from pronosticador.pipeline import _slim_full
+    assert {k: v[1] for k, v in ((c[0], c) for c in drift.COUNTS)} == {
+        **{k: v[2] for k, v in EXTRA.items()}, "corners": CORNER_LINES, "cards": CARD_LINES}
+    rng, matches, py = np.random.default_rng(3), [], []
+    for i in range(300):
+        lh, la = rng.uniform(0.4, 2.8, 2)
+        k = np.arange(9)
+        fact = np.array([math.factorial(x) for x in k])
+        m = np.outer(np.exp(-lh) * lh ** k / fact, np.exp(-la) * la ** k / fact)
+        pay = {"goals": goal_markets(m / m.sum()), "red": {"p_any": float(rng.uniform(0, 0.7))}}
+        for key, lines, _, _ in drift.COUNTS:
+            ps = np.sort(rng.uniform(0, 1, len(lines)))[::-1]
+            pay[key] = {"mean": 5.0, **{f"over_{x}": float(p) for x, p in zip(lines, ps)}}
+        res = dict(zip(("hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst", "ast", "hthg", "htag"),
+                       map(int, rng.poisson([1.5, 1.2, 5, 4, 2, 2, .1, .1, 14, 12, 5, 4, .7, .5]))))
+        if i % 10 == 0:   # sin estadísticas todavía
+            res = {k: v if k in ("hg", "ag") else None for k, v in res.items()}
+        ps = drift.all_picks(pay, res)
+        assert len(ps) == (40 if i % 10 else 11)
+        py.append(ps)
+        matches.append({"key": f"SP1-2026-A{i}-B", "league": "SP1", "home": f"A{i}", "away": "B", "result": res,
+                        "prediction": {**_slim_full(pay), "top_scores": pay["goals"]["top_scores"]}})
+    if not shutil.which("node"):
+        pytest.skip("hace falta node")
+    code = _web_functions(["pct", "pct1x2", "expectedScore", "LINES", "NOT_PROV", "MAIN", "total2", "comma", "picksOf", "marketStats"])
+    code += """
+      const ms = JSON.parse(require("fs").readFileSync(0, "utf8"));
+      console.log(JSON.stringify({ stats: marketStats(ms), picks: ms.map((m) => picksOf(m).filter((x) => x.hit != null)
+        .map((x) => [x.key, x.p, +x.hit, x.main])) }));"""
+    web = json.loads(subprocess.run(["node", "-e", code], input=json.dumps(matches), capture_output=True, text=True, check=True).stdout)
+    for a, b in zip(py, web["picks"], strict=True):
+        assert [(x[0], x[2], x[0] in drift.WATCHED) for x in a] == [(x[0], x[2], x[3]) for x in b]
+        assert all(abs(x[1] - y[1]) < 1e-9 for x, y in zip(a, b))
+    stats = {r["label"]: r for r in drift.market_stats(py)}
+    assert len(stats) == 40
+    for r in web["stats"]:
+        s = stats[r["label"]]
+        assert (s["n"], s["hits"], s["base"]) == (r["n"], r["hits"], r["base"])
+        assert s["only"] - s["only_base"] == s["hits"] - s["base"] == r["only"] - r["only_base"]
+
+
+def test_market_stats_easy_market_has_no_advantage():
+    """Acertar siempre lo más habitual no es mérito: ventaja cero aunque el acierto sea del 90 %."""
+    from pronosticador import drift
+    easy = [[("Más/menos 0,5 goles", 0.9, int(i % 10 > 0), i % 10 > 0)] for i in range(100)]
+    r = drift.market_stats(easy)[0]
+    assert (r["hits"], r["base"], r["only"], r["only_base"]) == (90, 90, 0, 0)
+    good = [[("Ambos marcan", 0.8, 1, i % 2 == 0)] for i in range(100)]
+    r = drift.market_stats(good)[0]
+    assert (r["hits"], r["base"], r["only"], r["only_base"]) == (100, 50, 50, 0)
+
+
+def test_web_rounds():
+    """Las eliminatorias de la Champions y las temporadas no se mezclan con jornadas del mismo número."""
+    import shutil
+    import subprocess
+    if not shutil.which("node"):
+        pytest.skip("hace falta node")
+    code = _web_functions(["STAGES", "roundOf", "roundsOf"]) + """
+      const m = (key, league, matchday, kickoff) => ({ key, league, matchday, kickoff });
+      const rs = roundsOf([m("CL-2026-A-PSV", "CL", 1, "2026-09-10"), m("CL-2026-A-B-LAST_16", "CL", 1, "2027-03-10"),
+        m("CL-2026-B-A-LAST_16", "CL", 2, "2027-03-17"), m("E0-2026-A-B", "E0", 1, "2026-08-10"),
+        m("E0-2027-A-B", "E0", 1, "2027-08-10"), m("CL-2026-A-B-FINAL", "CL", null, "2027-05-30")]);
+      console.log(JSON.stringify(rs.map((r) => [r.id, r.name, r.ms.length])));"""
+    out = json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout)
+    assert out == [["E0|2027|1", "Jornada 1", 1], ["CL|2026|FINAL", "Final", 1], ["CL|2026|LAST_16", "Octavos", 2],
+                   ["CL|2026|1", "Jornada 1", 1], ["E0|2026|1", "Jornada 1", 1]]

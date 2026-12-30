@@ -14,7 +14,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: pipeline
+  group: ${{ github.ref_name == 'main' && 'pipeline' || format('pipeline-{0}', github.ref_name) }}   # las pruebas en otra rama no hacen cola con las de main
   cancel-in-progress: false
 
 jobs:

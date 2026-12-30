@@ -86,3 +86,11 @@ table.stats td, table.stats th { padding: 5px 3px; }
 .btn { border: 1px solid var(--accent); background: var(--accent); color: var(--bg); border-radius: 8px; padding: 9px 12px; font-size: 14px; }
 .btn.ghost { background: transparent; color: var(--text); border-color: var(--line); }
 input { width: 100%; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 14px; }
+
+#rep-market, #rep-sel { margin-bottom: 8px; }
+details.grp.in { background: var(--bg); }
+details .sub { font-size: 12px; color: var(--muted); font-weight: 400; }
+tr.fam th { padding-top: 12px; }
+.verd { display: inline-block; font-size: 11px; font-weight: 600; border-radius: 999px; padding: 0 7px; border: 1px solid var(--line); color: var(--muted); }
+.verd.good { color: var(--ok); border-color: var(--ok); }
+.verd.weak { color: var(--bad); border-color: var(--bad); }
