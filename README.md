@@ -13,14 +13,14 @@ publica la web (carpeta `docs/`).
 | `pronosticador/models.py` | Dixon-Coles con ponderación temporal, ventaja de campo y tiros a puerta; modelos log-lineales con binomial negativa para córners y tarjetas (con efecto árbitro encogido). |
 | `pronosticador/forecast.py` | Pronóstico de un partido, nivel de confianza y calibración. |
 | `pronosticador/evaluation.py` | Métricas (log-loss, RPS, Brier, acierto), comparación con la cuota de cierre, backtest semana a semana y recalibración que solo se aplica si mejora fuera de muestra. |
-| `pronosticador/db.py` | SQLite con pronósticos **inmutables** (triggers que impiden modificarlos, borrarlos o guardarlos después del inicio). Se versiona como volcado de texto `data/pronosticador.sql`. |
+| `pronosticador/db.py` | SQLite con pronósticos **inmutables** (triggers que impiden modificarlos, borrarlos o guardarlos después del inicio). Se versiona como volcado de texto `data/pronosticador.sql`; los de partidos jugados hace más de 7 días pasan solos a archivos comprimidos en `data/archivo/`, que se vuelven a cargar en cada ejecución. |
 | `docs/` | Web estática para móvil. |
 
 ## Automatización
 
 - `Pronósticos` (cada 3 h): actualiza datos, evalúa partidos jugados, reajusta modelos y guarda pronósticos nuevos.
 - `Pasadas previas`: un job espera y lanza `Pronósticos` cada 3 h y, además, 40 y 15 min antes de cada partido, para que el último pronóstico guardado tenga árbitro y datos al día. Al acabar su ventana (~5,7 h) se relanza solo, así que no depende de que GitHub cumpla la programación (que a menudo se salta); la programación cada 3 h queda de respaldo.
-- Avisos en la web: si falta un árbitro que ya debería estar (LaLiga a menos de 24 h; Premier a menos de 30 min, por si solo lo da premierleague.com, ~1 h antes), si falla una fuente (la de árbitros, solo si falla dos pasadas seguidas), si un partido jugado hace más de 7 días sigue sin estadísticas de football-data.co.uk (en un parón no avisa) o si los datos llevan muchas horas sin actualizarse.
+- Avisos en la web: si falta un árbitro que ya debería estar (LaLiga a menos de 24 h; Premier a menos de 30 min, por si solo lo da premierleague.com, ~1 h antes), si falla una fuente (la de árbitros, solo si falla dos pasadas seguidas), si un partido jugado hace más de 7 días sigue sin estadísticas de football-data.co.uk (en un parón no avisa), si un archivo de datos pasa de 50 MB (GitHub no admite más de 100) o si los datos llevan muchas horas sin actualizarse.
 - `Backtest y recalibración` (lunes): backtest de las últimas temporadas y recalibración. Lanzándolo a mano con
   `tune` reajusta también los hiperparámetros.
 

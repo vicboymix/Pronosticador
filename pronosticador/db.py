@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
+import lzma
 import sqlite3
 from contextlib import contextmanager
 
@@ -97,6 +99,10 @@ CREATE TABLE IF NOT EXISTS prediction_checks (
 CREATE TABLE IF NOT EXISTS team_games (
     fd_id INTEGER, team_id INTEGER, utc TEXT, comp TEXT,
     PRIMARY KEY (fd_id, team_id)
+);
+-- Archivos comprimidos con pronósticos antiguos (data/archivo): el volcado de texto no los repite
+CREATE TABLE IF NOT EXISTS archives (
+    file TEXT PRIMARY KEY, sha256 TEXT NOT NULL, n INTEGER NOT NULL, created_at TEXT NOT NULL
 );
 """
 
@@ -214,28 +220,116 @@ def minutes_before(kickoff: str | None, at: str | None) -> int | None:
 
 # La base de datos se versiona en Git como volcado SQL de texto (diffs legibles y pequeños);
 # el fichero .sqlite se reconstruye al empezar y no se sube.
+#
+# Los pronósticos de partidos ya jugados se sacan del volcado a archivos comprimidos (unas 13 veces menos), para no
+# llegar al máximo de 100 MB por archivo de GitHub. No se borra nada: al reconstruir la base se vuelven a cargar, así
+# que el resto del programa los ve como siempre. Cada archivo se escribe una sola vez y no se vuelve a tocar: el
+# historial de Git guarda todas las versiones de cada fichero y uno comprimido que cambiara ocuparía entero cada vez.
+ARCHIVE_DIRNAME = "archivo"         # junto al volcado
+ARCHIVE_AFTER_DAYS = 7              # solo partidos que empezaron hace más de esto
+ARCHIVE_MIN_BYTES = 1_000_000       # se espera a juntar esto: muchos archivos pequeños comprimen peor
+
+
+class ArchiveError(RuntimeError):
+    """Falta un archivo de pronósticos antiguos o no coincide con lo que se guardó."""
+
+
+def _read_archive(folder, file: str, sha256: str, n: int) -> tuple[list[str], list[tuple]]:
+    """(columnas, filas) de un archivo, tras comprobar que es exactamente el que se escribió."""
+    path = folder / file
+    if not path.exists():
+        raise ArchiveError(f"Falta el archivo de pronósticos {path}")
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != sha256:
+        raise ArchiveError(f"El archivo de pronósticos {path} está dañado o cambiado")
+    lines = lzma.decompress(raw).decode("utf-8").splitlines()
+    cols, rows = json.loads(lines[0]), [tuple(json.loads(x)) for x in lines[1:]]
+    if len(rows) != n:
+        raise ArchiveError(f"El archivo de pronósticos {path} tiene {len(rows)} filas y deberían ser {n}")
+    return cols, rows
+
+
+def _archived_ids(con, folder) -> list[int]:
+    """Ids archivados, comprobando que cada fila del archivo es idéntica a la de la base."""
+    ids = []
+    for file, sha, n in con.execute("SELECT file, sha256, n FROM archives ORDER BY file").fetchall():
+        cols, rows = _read_archive(folder, file, sha, n)
+        q, at = f"SELECT {', '.join(cols)} FROM predictions WHERE id=?", cols.index("id")
+        for r in rows:
+            if (have := con.execute(q, (r[at],)).fetchone()) is None or tuple(have) != r:
+                raise ArchiveError(f"El pronóstico {r[at]} de {file} no coincide con el de la base")
+            ids.append(r[at])
+    return ids
+
+
+def _archive_old(con, folder, done: list[int], now: str) -> list[int]:
+    """Escribe un archivo nuevo si ya se han juntado bastantes pronósticos antiguos. Devuelve los ids que pasan a él."""
+    limit = (dt.datetime.fromisoformat(now.replace("Z", "+00:00")) - dt.timedelta(days=ARCHIVE_AFTER_DAYS)
+             ).strftime("%Y-%m-%dT%H:%M:%SZ")
+    cur = con.execute("SELECT * FROM predictions WHERE kickoff_utc < ? ORDER BY id", (limit,))
+    cols, skip = [c[0] for c in cur.description], set(done)
+    at = cols.index("id")
+    rows = [tuple(r) for r in cur if r[at] not in skip]
+    # Todo en ASCII: así ningún texto lleva un separador de línea de Unicode que partiría la fila al leerla
+    data = "\n".join(json.dumps(x) for x in [cols, *rows]).encode("ascii")
+    if not rows or len(data) < ARCHIVE_MIN_BYTES:
+        return []
+    raw = lzma.compress(data)
+    num = 1 + max([int(r[0].split("-")[1].split(".")[0]) for r in con.execute("SELECT file FROM archives")], default=0)
+    file, sha = f"pronosticos-{num:04d}.jsonl.xz", hashlib.sha256(raw).hexdigest()
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / file).write_bytes(raw)
+    # Solo sale del volcado lo que se vuelve a leer del disco idéntico
+    if _read_archive(folder, file, sha, len(rows)) != (cols, rows):
+        raise ArchiveError(f"{file} no se lee igual que se escribió")
+    con.execute("INSERT INTO archives(file, sha256, n, created_at) VALUES (?,?,?,?)", (file, sha, len(rows), now))
+    con.commit()
+    return [r[at] for r in rows]
+
+
 def restore(path=None, dump=None) -> None:
     path = path or config.DB_PATH
     dump = dump or config.DB_DUMP_PATH
     if path.exists() or not dump.exists():
         return
-    con = sqlite3.connect(path)
-    con.executescript(dump.read_text(encoding="utf-8"))
-    con.commit()
+    # Se monta aparte: si faltara un archivo, no puede quedar una base a medias que luego se guarde como buena
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.unlink(missing_ok=True)
+    con = sqlite3.connect(tmp)
+    try:
+        con.executescript(dump.read_text(encoding="utf-8"))
+        if con.execute("SELECT 1 FROM sqlite_master WHERE name='archives'").fetchone():
+            for file, sha, n in con.execute("SELECT file, sha256, n FROM archives ORDER BY file").fetchall():
+                cols, rows = _read_archive(dump.parent / ARCHIVE_DIRNAME, file, sha, n)
+                con.executemany(f"INSERT INTO predictions({', '.join(cols)}) VALUES ({','.join('?' * len(cols))})", rows)
+        con.commit()
+    except BaseException:
+        con.close()
+        tmp.unlink(missing_ok=True)
+        raise
     con.close()
+    tmp.replace(path)
 
 
-def dump(path=None, dump_path=None) -> None:
+def dump(path=None, dump_path=None, now: str | None = None) -> None:
     path = path or config.DB_PATH
     dump_path = dump_path or config.DB_DUMP_PATH
     if not path.exists():
         return
-    con = sqlite3.connect(path)
-    mem = sqlite3.connect(":memory:")
-    con.backup(mem)
-    con.close()
+    folder = dump_path.parent / ARCHIVE_DIRNAME
+    with connect(path) as con:
+        ids = _archived_ids(con, folder)
+        ids += _archive_old(con, folder, ids, now or now_utc())
+        mem = sqlite3.connect(":memory:")
+        con.backup(mem)
     # El xG por partido no se publica (condiciones de Highlightly); el modelo lo saca de la caché local
     mem.execute("UPDATE outcomes SET hxg=NULL, axg=NULL WHERE hxg IS NOT NULL OR axg IS NOT NULL")
+    if ids:
+        # Solo en esta copia en memoria: la base de verdad sigue sin dejar borrar pronósticos
+        trigger = mem.execute("SELECT sql FROM sqlite_master WHERE name='predictions_no_delete'").fetchone()[0]
+        mem.execute("DROP TRIGGER predictions_no_delete")
+        mem.executemany("DELETE FROM predictions WHERE id=?", [(i,) for i in ids])
+        mem.execute(trigger)
     lines = list(mem.iterdump())
     mem.close()
     dump_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
