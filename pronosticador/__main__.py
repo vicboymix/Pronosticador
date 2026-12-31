@@ -12,7 +12,7 @@ from . import db, pipeline
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="pronosticador")
     ap.add_argument("task", nargs="?", default="all",
-                    choices=["all", "update", "predict", "evaluate", "backtest", "tune", "site", "rivales", "mejoras", "alineaciones", "liga", "fuentes", "frescura", "xg", "arbitros"])
+                    choices=["all", "update", "predict", "evaluate", "backtest", "tune", "site", "rivales", "mejoras", "alineaciones", "liga", "fuentes", "frescura", "xg"])
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     log = logging.getLogger("pronosticador")
@@ -42,10 +42,6 @@ def main(argv=None) -> int:
     if args.task == "frescura":
         from . import frescura_study
         frescura_study.run()
-        return 0
-    if args.task == "arbitros":
-        from . import arbitros_prueba
-        arbitros_prueba.run()
         return 0
     if args.task == "xg":
         from . import xg_study
