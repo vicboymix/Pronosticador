@@ -29,7 +29,7 @@ import numpy as np
 import pandas as pd
 from scipy import optimize, special, stats
 
-from . import config, fdcouk, models, names
+from . import cards_stage, config, fdcouk, models, names
 from .evaluation import outcome_1x2
 from .forecast import CARD_LINES, CARDS_W, CARDS_W_BY_LEAGUE, CORNER_LINES, CORNERS_W, EXTRA, load_params, prepare
 from .mejoras_study import _test, _weeks
@@ -167,23 +167,6 @@ def _design(rows, mk, cfg, feats):
     return np.array(cols).T
 
 
-def _fit_nb(X, y):
-    """Media log-lineal con dispersión binomial negativa; los coeficientes se encogen un poco."""
-    def nll(b):
-        k = math.exp(b[-1])
-        mu = np.exp(np.clip(X @ b[:-1], -5, 5))
-        ll = special.gammaln(y + k) - special.gammaln(k) - special.gammaln(y + 1) + k * np.log(k / (k + mu)) \
-            + y * np.log(mu / (k + mu))
-        g = X.T @ ((y - mu) * k / (k + mu))
-        gk = k * np.sum(special.digamma(y + k) - special.digamma(k) + np.log(k / (k + mu)) + (mu - y) / (k + mu))
-        return -ll.sum(), -np.append(g, gk)
-    n = len(config.LEAGUES)
-    x0 = np.zeros(X.shape[1] + 1)
-    x0[n], x0[-1] = 1.0, 3.0
-    return optimize.minimize(nll, x0, jac=True, method="L-BFGS-B",
-                             bounds=[(None, None)] * X.shape[1] + [(0, 6.9)]).x
-
-
 def _second_stage(rows, mk, cfg, feats, judge):
     """Media y dispersión corregidas de las temporadas de `judge`, ajustadas solo con las anteriores a cada una."""
     y = np.array([r["y"][mk] for r in rows])
@@ -191,7 +174,7 @@ def _second_stage(rows, mk, cfg, feats, judge):
     X = _design(rows, mk, cfg, feats)
     mean, k, coef = np.full(len(rows), np.nan), np.ones(len(rows)), None
     for season in judge:
-        coef = _fit_nb(X[s < season], y[s < season])
+        coef = cards_stage.fit_nb(X[s < season], y[s < season], len(config.LEAGUES))
         sel = s == season
         mean[sel], k[sel] = np.exp(X[sel] @ coef[:-1]), math.exp(coef[-1])
     return mean, k, coef

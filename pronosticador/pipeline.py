@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from . import champions, config, db, drift, espn_stats, odds, value, fdcouk, fdorg, fpl, highlightly, names, referees, othercomps
+from . import cards_stage, champions, config, db, drift, espn_stats, odds, value, fdcouk, fdorg, fpl, highlightly, names, referees, othercomps
 from .evaluation import (calibration_table, expected_score, fit_calibration, match_metrics, result_dict, summarize,
                          tune, walk_forward)
 from .forecast import LeagueModels, fingerprint, load_params, prepare
@@ -458,7 +458,7 @@ def fatigue(rest_days) -> float:
 def predict() -> dict:
     now = _utcnow()
     horizon = _iso(now + dt.timedelta(days=config.HORIZON_DAYS))
-    calib_all = load_calibration()
+    calib_all, stage = load_calibration(), cards_stage.load()
     out = {}
     strength_models = {}
     with db.connect() as con:
@@ -491,7 +491,8 @@ def predict() -> dict:
                 fh = round(fpl.attack_factor(ah), 3) if abs_rows else 1.0
                 fa = round(fpl.attack_factor(aa), 3) if abs_rows else 1.0
                 th, ta = fatigue(ctx.get("rest_home")), fatigue(ctx.get("rest_away"))
-                pay = lm.forecast(m["home"], m["away"], ref, calib_all.get(league), fh * th, fa * ta)
+                pay = lm.forecast(m["home"], m["away"], ref, calib_all.get(league), fh * th, fa * ta,
+                                  date=kick.date(), stage=stage)
                 if not config.LEAGUES[league].get("referee", True):
                     pay["confidence"]["cards_note"] = "En esta liga el árbitro no se tiene en cuenta: no mejora el pronóstico"
                 if abs_rows:
@@ -686,9 +687,14 @@ def backtest(do_tune: bool = False, n_seasons: int = 3) -> dict:
     params = load_params()
     summary = {"seasons": seasons, "params": params, "generated_at": _iso(_utcnow()), "leagues": {}}
     calib_out = {}
+    # una temporada más, solo para que la primera del backtest tenga coeficientes de tarjetas de partidos anteriores
+    recs_all = {lg: walk_forward(h, [seasons[0] - 1, *seasons], params) for lg, h in hists.items()}
+    stage = adjust_cards(recs_all, seasons)
+    if stage:
+        config.CARDS_STAGE_PATH.write_text(json.dumps(stage, indent=1))
     with db.connect() as con:
         for lg, h in hists.items():
-            recs = walk_forward(h, seasons, params)
+            recs = [(r, pay) for r, pay in recs_all[lg] if int(r.season) in seasons]
             rows, records = [], []
             for r, pay in recs:
                 res = result_dict(r)
@@ -743,6 +749,19 @@ def backtest(do_tune: bool = False, n_seasons: int = 3) -> dict:
     (config.DATA_DIR / "backtest_summary.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False))
     _append_backtest_history(summary)
     return {lg: v["overall"].get("n") for lg, v in summary["leagues"].items()}
+
+
+def adjust_cards(recs_all: dict, seasons: list[int]) -> dict | None:
+    """Ajusta las tarjetas de cada temporada con coeficientes de las anteriores. Devuelve los de todas, para la app."""
+    rows = [(int(r.season), lg, pay["cards"], float(r.hk + r.ak)) for lg, recs in recs_all.items() for r, pay in recs
+            if "cards" in pay and not (pd.isna(r.hk) or pd.isna(r.ak))]
+    fits = {s: cards_stage.fit([x[1:] for x in rows if x[0] < s]) for s in seasons}
+    final = cards_stage.fit([x[1:] for x in rows])
+    for lg, recs in recs_all.items():
+        for r, pay in recs:
+            if "cards" in pay:
+                cards_stage.apply(pay["cards"], lg, fits.get(int(r.season)))
+    return final
 
 
 # Vara de medir fija: siempre las mismas métricas, para comparar jornadas, versiones y backtests.
