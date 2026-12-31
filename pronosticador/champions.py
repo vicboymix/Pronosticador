@@ -179,7 +179,7 @@ class ChampionsModel:
         self.dom: dict[str, LeagueModels] = {}
         for div, h in hists.items():
             try:
-                self.dom[div] = LeagueModels(h, ref)
+                self.dom[div] = LeagueModels(h, ref, own_fit=False)   # en Champions el ajuste propio no está medido
             except Exception as e:  # noqa: BLE001
                 log.warning("Modelo doméstico %s no disponible: %s", div, e)
         self.observed = observed if observed is not None else pd.DataFrame()

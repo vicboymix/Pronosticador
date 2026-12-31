@@ -1003,3 +1003,60 @@ def test_size_alert(tmp_path, monkeypatch):
         assert size() == []
         monkeypatch.setattr(pipeline, "SIZE_ALERT_MB", 0.001)
         assert len(size()) == 1 and "pronosticador.sql" in size()[0]
+
+
+def _cards_rows(n=1600):
+    """Partidos inventados en los que los derbis tienen un 30 % más de tarjetas de lo que dice el modelo."""
+    rng, rows = np.random.default_rng(3), []
+    for i in range(n):
+        base, m = float(rng.uniform(3, 6)), {"igualdad": 0.3, "derbi": float(i % 4 == 0), "fase": 0.5}
+        rows.append(("SP1", {"base_mean": base, "match": m}, float(rng.poisson(base * (1.3 if m["derbi"] else 1)))))
+    return rows
+
+
+def test_cards_stage_learns_and_applies():
+    from pronosticador import cards_stage
+    from pronosticador.models import count_markets, nb_dist
+    coef = cards_stage.fit(_cards_rows())
+    assert abs(coef["derbi"] - math.log(1.3)) < 0.08
+    def cards(derby):
+        return {**count_markets(nb_dist(4.5, 50), (2.5, 4.5, 6.5)), "mean_home": 2.0, "mean_away": 2.5, "base_mean": 4.5,
+                "match": {"igualdad": 0.3, "derbi": derby, "fase": 0.5}}
+    normal, derby, other = cards(0.0), cards(1.0), cards(1.0)
+    for c, lg in ((normal, "SP1"), (derby, "SP1"), (other, "F1")):
+        cards_stage.apply(c, lg, coef)
+    assert derby["mean"] > normal["mean"] * 1.2 and 1 > derby["over_2.5"] > derby["over_4.5"] > derby["over_6.5"] > 0
+    assert abs(derby["mean_home"] + derby["mean_away"] - derby["mean"]) < 0.01
+    assert other == cards(1.0)                          # liga sin coeficientes: no cambia nada
+    assert cards_stage.fit(_cards_rows(100)) is None    # con pocos partidos no se ajusta
+
+
+def test_only_shots_saves_and_cards_change(tmp_path):
+    """La versión 1.6 no toca ni 1X2, ni goles, ni córners, ni remates a puerta, ni expulsiones."""
+    import pandas as pd
+    from pronosticador import cards_stage, fdcouk
+    from pronosticador.forecast import LeagueModels, prepare
+    from tests.synth import make
+    make(tmp_path, "SP1", [2024, 2025])
+    h = pd.concat([fdcouk.parse_csv(f, "SP1", int("20" + f.parent.name[:2])) for f in sorted(tmp_path.glob("*/SP1.csv"))])
+    h = prepare(h.sort_values("date").reset_index(drop=True))
+    day = pd.to_datetime(h["date"]).max().date() + dt.timedelta(days=1)
+    a, b = sorted(set(h["home"]))[:2]
+    old = LeagueModels(h, day, own_fit=False).forecast(a, b, date=day)
+    new = LeagueModels(h, day).forecast(a, b, date=day, stage=cards_stage.fit(_cards_rows()))
+    for k in ("goals", "corners", "sot", "red"):
+        assert old[k] == new[k], k
+    for k in ("shots", "saves", "cards"):
+        assert old[k]["mean"] != new[k]["mean"], k
+
+
+def test_backtest_cards_do_not_see_the_future(monkeypatch):
+    from types import SimpleNamespace as NS
+    from pronosticador import cards_stage, pipeline
+    monkeypatch.setattr(cards_stage, "MIN_ROWS", 1)
+    monkeypatch.setattr(cards_stage, "fit", lambda rows: {"max": max(y for *_, y in rows)} if rows else None)
+    seen = {}
+    monkeypatch.setattr(cards_stage, "apply", lambda c, lg, coef: seen.__setitem__(c["s"], coef and coef["max"]))
+    recs = {"SP1": [(NS(season=s, hk=s, ak=0), {"cards": {"s": s}}) for s in (2022, 2023, 2024)]}
+    assert pipeline.adjust_cards(recs, [2023, 2024]) == {"max": 2024.0}
+    assert seen == {2022: None, 2023: 2022.0, 2024: 2023.0}

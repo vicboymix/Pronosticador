@@ -9,7 +9,7 @@ import math
 import numpy as np
 import pandas as pd
 
-from . import config
+from . import cards_stage, config
 from .models import CountModel, GoalsModel, count_markets, goal_markets
 
 log = logging.getLogger(__name__)
@@ -26,6 +26,9 @@ EXTRA = {
 # Señales de apoyo (fuentes_study): los remates afinan los córners y las faltas, las tarjetas. En la Serie A
 # las faltas no mejoran las tarjetas.
 CORNERS_W, CARDS_W, CARDS_W_BY_LEAGUE = 0.6, 0.8, {"I1": 1.0}
+# Memoria (xi) y encogimiento propios: remates y paradas aciertan más si pesan más los partidos recientes y se confía
+# menos en las diferencias entre equipos (candidatas_study). El resto usa la memoria del modelo de goles.
+OWN_FIT = {"shots": (0.007, 30.0), "saves": (0.007, 30.0)}
 DEFAULT_PARAMS = {"xi": 0.0019, "w_goals": 0.7, "ridge": 2.0, "use_xg": True}
 
 
@@ -53,7 +56,7 @@ def prepare(hist: pd.DataFrame) -> pd.DataFrame:
 
 
 class LeagueModels:
-    def __init__(self, hist: pd.DataFrame, ref: dt.date, params: dict | None = None):
+    def __init__(self, hist: pd.DataFrame, ref: dt.date, params: dict | None = None, own_fit: bool = True):
         params = params or load_params()
         self.ref = ref
         self.goals = GoalsModel(xi=params["xi"], w_goals=params["w_goals"], ridge=params["ridge"],
@@ -61,12 +64,12 @@ class LeagueModels:
         self.goals.fit(hist, ref, config.season_start_year)
         self.corners = None
         self.cards = None
+        self.league = league = hist["league"].iloc[0] if "league" in hist and len(hist) else None
         try:
             self.corners = CountModel("hc", "ac", xi=params["xi"], aux=("hs", "as_"), w_own=CORNERS_W).fit(hist, ref)
         except ValueError as e:
             log.warning("Sin modelo de córners: %s", e)
         try:
-            league = hist["league"].iloc[0] if "league" in hist and len(hist) else None
             self.cards = CountModel("hk", "ak", xi=params["xi"], use_referee=True, aux=("hf", "af"),
                                     w_own=CARDS_W_BY_LEAGUE.get(league, CARDS_W)).fit(hist, ref)
         except ValueError as e:
@@ -74,7 +77,8 @@ class LeagueModels:
         self.extra = {}
         for key, (hc, ac, _) in EXTRA.items():
             try:
-                self.extra[key] = CountModel(hc, ac, xi=params["xi"]).fit(hist, ref)
+                xi, ridge = OWN_FIT[key] if own_fit and key in OWN_FIT else (params["xi"], CountModel.ridge)
+                self.extra[key] = CountModel(hc, ac, xi=xi, ridge=ridge).fit(hist, ref)
             except ValueError as e:
                 log.warning("Sin modelo %s: %s", key, e)
         past_all = hist[pd.to_datetime(hist["date"]) < pd.Timestamp(ref)]
@@ -89,8 +93,10 @@ class LeagueModels:
         self.cards_mean_recent = float((recent["hk"] + recent["ak"]).mean()) if len(recent) else 4.5
 
     def forecast(self, home: str, away: str, referee: str | None = None, calib: dict | None = None,
-                 mult_h: float = 1.0, mult_a: float = 1.0) -> dict:
-        """mult_h / mult_a: factor sobre el ataque de cada equipo (p. ej. por bajas)."""
+                 mult_h: float = 1.0, mult_a: float = 1.0, date: dt.date | None = None,
+                 stage: dict | None = None) -> dict:
+        """mult_h / mult_a: factor sobre el ataque de cada equipo (p. ej. por bajas). date: día del partido.
+        stage: coeficientes de cards_stage; sin ellos, las tarjetas salen solo del modelo por equipo y árbitro."""
         g = goal_markets(self.goals.score_matrix(home, away, mult_h, mult_a))
         out = {"goals": g}
         for key, m in self.extra.items():
@@ -119,7 +125,9 @@ class LeagueModels:
                       "referee_matches": int(self.cards.n_ref.get(referee, 0)) if referee else 0,
                       "referee_factor": math.exp(self.cards.params["ref"].get(referee, 0.0)) if referee else None,
                       "referee_avg": self.ref_avg.get(referee, (None, 0))[0] if referee else None,
-                      "league_avg": self.league_cards_avg})
+                      "league_avg": self.league_cards_avg, "base_mean": mh + ma,
+                      "match": cards_stage.features(home, away, date or self.ref, *self.goals.rates(home, away))})
+            cards_stage.apply(k, self.league, stage)
             out["cards"] = k
             ratio = (mh + ma) / max(self.cards_mean_recent, 0.5)
             lam_r = self.red_rate * ratio

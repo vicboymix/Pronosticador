@@ -210,7 +210,7 @@ def walk_forward(hist: pd.DataFrame, seasons: list[int], params: dict | None = N
                     from .models import goal_markets
                     pay = {"goals": goal_markets(lm.goals.score_matrix(r.home, r.away))}
                 else:
-                    pay = lm.forecast(r.home, r.away, ref, calib)
+                    pay = lm.forecast(r.home, r.away, ref, calib, date=r.date.date())
                 out.append((r, pay))
         cur = nxt
     return out

@@ -273,13 +273,14 @@ class CountModel:
         return mh, ma
 
     def total_dist(self, mean: float, kmax: int = 40) -> np.ndarray:
-        k = np.arange(kmax + 1)
-        if self.k_total >= 999:
-            pm = stats.poisson.pmf(k, mean)
-        else:
-            r = self.k_total
-            pm = stats.nbinom.pmf(k, r, r / (r + mean))
-        return pm / pm.sum()
+        return nb_dist(mean, self.k_total, kmax)
+
+
+def nb_dist(mean: float, r: float, kmax: int = 40) -> np.ndarray:
+    """Probabilidad de cada total con binomial negativa de dispersión r (Poisson si r es muy grande)."""
+    k = np.arange(kmax + 1)
+    pm = stats.poisson.pmf(k, mean) if r >= 999 else stats.nbinom.pmf(k, r, r / (r + mean))
+    return pm / pm.sum()
 
 
 def count_markets(dist: np.ndarray, lines) -> dict:
