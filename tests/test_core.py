@@ -226,10 +226,34 @@ def test_alerts(tmp_path):
     refs = sorted(a["text"].split(" del ")[1].split(" (")[0] for a in al if a["kind"] == "referee")
     assert refs == ["a1 - a2", "c1 - c2"]
     srcs = " ".join(a["text"] for a in al if a["kind"] == "source")
-    assert "premierleague.com" in srcs and "19 días" in srcs
+    assert "premierleague.com" in srcs and "faltan las estadísticas" not in srcs   # sin partidos jugados no falta nada
     assert "2 actualizaciones sin responder para Premier League" in srcs
     assert "3 actualizaciones sin responder para Champions League" in srcs
     assert "sin responder para LaLiga" not in srcs
+
+
+def test_late_stats_alert(tmp_path):
+    from pronosticador import pipeline
+    now = dt.datetime(2026, 12, 31, 2, 0, tzinfo=dt.timezone.utc)
+    upd = {"leagues": {lg: {"last_history_date": "2026-12-20"} for lg in ("SP1", "D1", "I1", "E0")}}
+    rows = [("D1", 11, "FINISHED", "football-data.co.uk", 5),        # parón: lo último jugado ya tiene datos
+            ("SP1", 5, "FINISHED", "football-data.org+espn", 5),     # aún dentro del plazo normal
+            ("SP1", 20, "POSTPONED", None, None), ("SP1", 20, "AWARDED", "football-data.org", None),
+            ("I1", 11, "FINISHED", "football-data.org+espn", 5),     # solo provisionales de ESPN
+            ("I1", 10, "FINISHED", "football-data.co.uk", None),     # llegó sin córners
+            ("I1", 9, "FINISHED", "football-data.co.uk", 5),         # un dato posterior no tapa los que faltan
+            ("E0", 8, "TIMED", None, None)]                          # calendario sin actualizar
+    with db.connect(tmp_path / "s.sqlite") as con:
+        for i, (lg, days, status, src, hc) in enumerate(rows):
+            kick = (now - dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            con.execute("INSERT INTO matches(match_key, league, season, kickoff_utc, home, away, status) "
+                        "VALUES (?,?,2026,?,?,?,?)", (str(i), lg, kick, f"h{i}", f"a{i}", status))
+            if src:
+                con.execute("INSERT INTO outcomes(match_key, hg, ag, hc, source) VALUES (?,1,0,?,?)", (str(i), hc, src))
+        al = {a["league"]: a["text"] for a in pipeline.alerts(con, now, upd)}
+    assert set(al) == {"I1", "E0"}
+    assert "de 2 partidos ya jugados" in al["I1"] and "el más antiguo del 20/12" in al["I1"]
+    assert "de un partido ya jugado" in al["E0"] and "del 23/12" in al["E0"]
 
 
 def test_fdorg_retries(monkeypatch):
