@@ -954,7 +954,7 @@ def build_site(status: dict | None = None) -> None:
 
 # Cuánto antes del inicio debería estar ya el árbitro: la RFEF publica las designaciones el jueves o el
 # viernes. En la Premier suele llegar un día antes (Highlightly) y, si no, ~1 h antes (premierleague.com), así que
-# solo se avisa en la última pasada. En la Serie A se conoce horas antes.
+# solo se avisa en la última pasada. En la Serie A suele llegar uno o dos días antes, pero alguno puede tardar más.
 REF_ALERT_MIN = {"SP1": 24 * 60, "E0": 30, "I1": 30}
 # football-data.co.uk publica las estadísticas 2-5 días después del partido: pasados estos días, faltan de verdad.
 STATS_LATE_DAYS = 7

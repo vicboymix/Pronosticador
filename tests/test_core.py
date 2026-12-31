@@ -663,6 +663,46 @@ def test_one_league_failing_does_not_stop_the_rest(tmp_path, monkeypatch):
     assert [a["kind"] for a in al] == ["source"] and "Bundesliga" in al[0]["text"]
 
 
+def test_serie_a_referee_two_days_before_and_rechecked(tmp_path, monkeypatch):
+    from pronosticador import fdorg, highlightly as hl
+    monkeypatch.setattr(hl, "DIR", tmp_path / "hl")
+    monkeypatch.setattr(hl, "key", lambda: "k")
+    monkeypatch.setattr(fdorg, "past_referees", lambda *a: [{"referee": "Marco Guida"}, {"referee": "Fabio Maresca"}])
+    clock = [dt.datetime(2027, 1, 1, 1, 0, tzinfo=dt.timezone.utc)]
+
+    class Fake(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.fromtimestamp(clock[0].timestamp(), tz)
+    monkeypatch.setattr(hl.dt, "datetime", Fake)
+    kick, ref, asked = "2027-01-02T19:45:00Z", "Guida, Marco", []
+
+    def get(path, budget, **p):
+        asked.append(path)
+        if path == "/matches":
+            return {"data": [{"id": 7, "homeTeam": {"name": "Monza"}, "awayTeam": {"name": "AC Milan"}}]}
+        return [{"id": 7, "date": kick, "homeTeam": {"id": 1}, "awayTeam": {"id": 2}, "referee": {"name": ref}}]
+    monkeypatch.setattr(hl, "_get", get)
+    with db.connect(tmp_path / "t.db") as con:
+        con.execute("INSERT INTO matches (match_key, league, season, home, away, kickoff_utc, status) "
+                    "VALUES ('x','I1',2026,'Monza','Milan',?,'TIMED')", (kick,))
+        read = lambda: con.execute("SELECT referee FROM matches").fetchone()[0]
+        hl.sync(con)
+        assert read() == "Marco Guida"
+        n, ref = len(asked), "Maresca, Fabio"
+        clock[0] += dt.timedelta(hours=24)              # aún faltan más de 9 h: no se gasta cupo
+        hl.sync(con)
+        assert len(asked) == n and read() == "Marco Guida"
+        clock[0] += dt.timedelta(hours=12)              # el mismo día se mira una vez más
+        hl.sync(con)
+        hl.sync(con)
+        assert len(asked) == n + 1 and read() == "Fabio Maresca"
+        ref = None                                      # si deja de darlo, no se borra
+        hl._match_path(7).unlink()
+        hl.sync(con)
+        assert read() == "Fabio Maresca"
+
+
 def test_english_referee_names():
     from pronosticador.referees import english_referee as f, same_english
     known = ["Chris Kavanagh", "Tony Harrington", "Lewis Smith", "Joshua Smith", "Andy Madley", "Adrian Gillett"]
