@@ -10,7 +10,7 @@ Semana a semana, sin mirar el futuro:
 4. Recién ascendidos: usar también los partidos de Segunda.
 
 Todo lo que se elige se elige con las dos temporadas antiguas; se juzga con las siguientes.
-Uso: python -m pronosticador candidatas
+Uso: python -m pronosticador candidatas (con MEJORAS_PARTS=confirmar repasa solo los conteos que mejoran)
 """
 from __future__ import annotations
 
@@ -35,8 +35,9 @@ MARKETS = {"corners": ("hc", "ac", CORNER_LINES, 9.5, ("hs", "as_")),
            "cards": ("hk", "ak", CARD_LINES, 4.5, ("hf", "af")),
            **{k: (*EXTRA[k], main, None) for k, main in
               (("shots", 24.5), ("sot", 8.5), ("saves", 5.5), ("first_half", 1.5))}}
-XIS = (0.0015, 0.003, 0.0045, 0.007)
-RIDGES = (2.0, 6.0, 15.0, 30.0)
+CONFIRM = os.environ.get("MEJORAS_PARTS") == "confirmar"
+XIS = (0.0045, 0.007, 0.010, 0.015) if CONFIRM else (0.0015, 0.003, 0.0045, 0.007)
+RIDGES = (6.0, 30.0, 60.0, 120.0) if CONFIRM else (2.0, 6.0, 15.0, 30.0)
 NOW = (0.0045, 6.0)
 SECOND = {"SP1": "SP2", "E0": "E1", "D1": "D2", "I1": "I2"}
 GOAL_XIS = (0.0015, 0.0045, 0.009)
@@ -362,6 +363,53 @@ def report_promoted(rows) -> None:
                   "dif", _boot((b - a)[ok].to_numpy(float)), flush=True)
 
 
+# ------------------------------------------------------------------ 5) confirmación de lo que mejora
+
+def _sure(m) -> dict:
+    p, hit = m["seguridad_principal"], m["acierto_principal"]
+    return {f"{a}+": [int((p >= a).sum()), round(float(hit[p >= a].mean()), 3), round(float(p[p >= a].mean()), 3)]
+            for a in (.6, .7, .8) if (p >= a).sum() > 30}
+
+
+def confirm(rows, choose, judge) -> None:
+    """Remates y tarjetas: rejilla ampliada, temporada a temporada, y cuánto cumple cada nivel de seguridad."""
+    for mk in ("shots", "sot", "saves", "corners", "cards"):
+        d = [r for r in rows if mk in r["y"]]
+        y, s, lgs = (np.array(x) for x in zip(*[(r["y"][mk], r["season"], r["lg"]) for r in d]))
+        cfgs = [k[1:] for k in d[0]["m"] if k[0] == mk]
+
+        def base(cfg, sel):
+            m = np.array([r["m"][(mk, *cfg)] for r in d])
+            return _count_metrics(mk, y[sel], m[sel, 0], m[sel, 1])
+
+        def report(name, m, sel):
+            print("  CONFIRMA", mk, name, json.dumps(_versus(m, base(NOW, sel), lgs[sel])), flush=True)
+            print("    CUMPLE", mk, name, "hoy", json.dumps(_sure(base(NOW, sel))), "nuevo", json.dumps(_sure(m)), flush=True)
+            for season in sorted(set(s[sel])):
+                i = s[sel] == season
+                now = base(NOW, sel)
+                print("    TEMPORADA", mk, name, int(season), int(i.sum()),
+                      {k: _boot((m[k] - now[k])[i]) for k in ("brier", "acierto", "acierto_principal")}, flush=True)
+
+        old, new = np.isin(s, choose), np.isin(s, judge)
+        if mk != "cards":
+            grid = {c: float(base(c, old)["brier"].mean()) for c in cfgs}
+            best = min(grid, key=grid.get)
+            print("CONFIRMA", mk, "mejor", best, json.dumps({str(k): round(v, 5) for k, v in grid.items()}), flush=True)
+            report(f"ajuste {best}", base(best, new), new)
+            for name in ("calibrar", "calibrar+partido"):
+                mean, k, _ = _second_stage(d, mk, best, FEATURES[name], judge)
+                report(f"{best} {name}", _count_metrics(mk, y[new], mean[new], k[new]), new)
+        else:       # la primera temporada solo sirve para ajustar; la segunda comprueba la elección
+            for name, feats in {"calibrar": (), "igualdad": ("igualdad",), "igualdad+derbi": ("igualdad", "derbi"),
+                                "igualdad+derbi+fase": ("igualdad", "derbi", "fase")}.items():
+                for view, seasons in (("elegir", choose[1:]), ("juzgar", judge)):
+                    sel = np.isin(s, seasons)
+                    mean, k, coef = _second_stage(d, mk, NOW, feats, seasons)
+                    print("COEF", view, name, [round(float(c), 3) for c in coef], flush=True)
+                    report(f"{view} {name}", _count_metrics(mk, y[sel], mean[sel], k[sel]), sel)
+
+
 # ------------------------------------------------------------------ principal
 
 def run() -> None:
@@ -374,6 +422,10 @@ def run() -> None:
     jobs = [(lg, h, [s], params) for lg, h in hists.items() for s in choose + judge]
     with ProcessPoolExecutor(os.cpu_count() or 1) as ex:
         rows = [r for part in ex.map(collect, jobs) for r in part]
+        if CONFIRM:
+            print("PARTIDOS", len(rows), "elegir", choose, "juzgar", judge, flush=True)
+            confirm(rows, choose, judge)
+            return
         up = [(lg, h, prepare(lower[lg]).assign(ref_key=None, hxg=np.nan, axg=np.nan), [s], params)
               for lg, h in hists.items() if len(lower[lg]) for s in judge]
         prom = [r for part in ex.map(promoted, up) for r in part]
