@@ -10,7 +10,12 @@ Semana a semana, sin mirar el futuro:
 4. Recién ascendidos: usar también los partidos de Segunda.
 
 Todo lo que se elige se elige con las dos temporadas antiguas; se juzga con las siguientes.
-Uso: python -m pronosticador candidatas (con MEJORAS_PARTS=confirmar repasa solo los conteos que mejoran)
+Uso: python -m pronosticador candidatas (con MEJORAS_PARTS=confirmar repasa solo los conteos que mejoran;
+con MEJORAS_PARTS=antiguas, la prueba final con cinco temporadas que no se habían mirado, de 2017-18 a 2021-22).
+
+Regla de la prueba final, fijada antes de lanzarla: un cambio entra en la app solo si en esas temporadas acierta más en
+el conjunto de sus líneas (el intervalo del 95 % no toca el cero) y no acierta menos en la línea principal. Se aplica
+a las cuatro ligas o a ninguna.
 """
 from __future__ import annotations
 
@@ -24,7 +29,7 @@ import numpy as np
 import pandas as pd
 from scipy import optimize, special, stats
 
-from . import config, fdcouk, models
+from . import config, fdcouk, models, names
 from .evaluation import outcome_1x2
 from .forecast import CARD_LINES, CARDS_W, CARDS_W_BY_LEAGUE, CORNER_LINES, CORNERS_W, EXTRA, load_params, prepare
 from .mejoras_study import _test, _weeks
@@ -35,10 +40,13 @@ MARKETS = {"corners": ("hc", "ac", CORNER_LINES, 9.5, ("hs", "as_")),
            "cards": ("hk", "ak", CARD_LINES, 4.5, ("hf", "af")),
            **{k: (*EXTRA[k], main, None) for k, main in
               (("shots", 24.5), ("sot", 8.5), ("saves", 5.5), ("first_half", 1.5))}}
+OLD = os.environ.get("MEJORAS_PARTS") == "antiguas"
 CONFIRM = os.environ.get("MEJORAS_PARTS") == "confirmar"
 XIS = (0.0045, 0.007, 0.010, 0.015) if CONFIRM else (0.0015, 0.003, 0.0045, 0.007)
 RIDGES = (6.0, 30.0, 60.0, 120.0) if CONFIRM else (2.0, 6.0, 15.0, 30.0)
 NOW = (0.0045, 6.0)
+NEW = (0.007, 30.0)
+CONFIGS = (NOW, NEW) if OLD else tuple((x, r) for x in XIS for r in RIDGES)
 SECOND = {"SP1": "SP2", "E0": "E1", "D1": "D2", "I1": "I2"}
 GOAL_XIS = (0.0015, 0.0045, 0.009)
 FEATURES = {"calibrar": (), "calibrar+partido": ("igualdad", "goles"),
@@ -88,7 +96,7 @@ def collect(args) -> tuple[list[dict], dict]:
             goals["tiros"] = GoalsModel(xi=0.003, w_goals=0.0, ridge=params["ridge"],
                                         use_xg=params["use_xg"]).fit(h, day, config.season_start_year)
             counts = {(mk, xi, rg): _count_model(lg, mk, xi, rg).fit(h, day)
-                      for mk in MARKETS for xi in XIS for rg in RIDGES}
+                      for mk in MARKETS for xi, rg in CONFIGS}
         except ValueError as e:
             print("SALTO", lg, day, e, flush=True)
             continue
@@ -410,9 +418,47 @@ def confirm(rows, choose, judge) -> None:
                     report(f"{view} {name}", _count_metrics(mk, y[sel], mean[sel], k[sel]), sel)
 
 
+# ------------------------------------------------------------------ 6) prueba final con temporadas no miradas
+
+def unseen(seasons: list[int]) -> None:
+    config.HISTORY_SEASONS = config.season_start_year(dt.date.today()) - seasons[0] + 3
+    jobs = []
+    for lg in config.LEAGUES:
+        h = prepare(fdcouk.load_history(lg)).assign(hxg=np.nan, axg=np.nan)
+        h["ref_key"] = [names.referee_key(r, lg) for r in h["referee"]] if lg == "E0" else None
+        jobs += [(lg, h[h["season"] <= seasons[-1]], [s], load_params()) for s in seasons]
+    with ProcessPoolExecutor(os.cpu_count() or 1) as ex:
+        rows = [r for part in ex.map(collect, jobs) for r in part]
+    print("PARTIDOS", len(rows), seasons, flush=True)
+    for mk in ("shots", "saves", "sot", "cards"):
+        d = [r for r in rows if mk in r["y"]]
+        y, s, lgs = (np.array(x) for x in zip(*[(r["y"][mk], r["season"], r["lg"]) for r in d]))
+        base = {c: np.array([r["m"][(mk, *c)] for r in d]) for c in CONFIGS}
+        if mk == "cards":       # la primera temporada solo ajusta los coeficientes
+            sel = s > seasons[0]
+            mean, k, coef = _second_stage(d, mk, NOW, ("igualdad", "derbi", "fase"), seasons[1:])
+            print("COEF", [round(float(c), 3) for c in coef], flush=True)
+        else:
+            sel = np.ones(len(d), bool)
+            mean, k = base[NEW].T
+        now = _count_metrics(mk, y[sel], *base[NOW][sel].T)
+        new = _count_metrics(mk, y[sel], mean[sel], k[sel])
+        print("FINAL", mk, int(sel.sum()), json.dumps(_versus(new, now, lgs[sel])), flush=True)
+        print("  CUMPLE", mk, "hoy", json.dumps(_sure(now)), "nuevo", json.dumps(_sure(new)), flush=True)
+        for label, g in (("liga", lgs[sel]), ("temporada", s[sel])):
+            for v in sorted(set(g)):
+                print("  ACIERTO", mk, label, v, {m: _boot((new[m] - now[m])[g == v]) for m in ("acierto", "acierto_principal")},
+                      flush=True)
+        a, b = _boot(new["acierto"] - now["acierto"]), _boot(new["acierto_principal"] - now["acierto_principal"])
+        print("  ENTRA" if a[1] > 0 and b[0] >= 0 else "  NO ENTRA", mk, flush=True)
+
+
 # ------------------------------------------------------------------ principal
 
 def run() -> None:
+    if OLD:
+        unseen(list(range(2017, 2022)))
+        return
     from .pipeline import history
     cur = config.season_start_year(dt.date.today())
     choose, judge = [cur - 4, cur - 3], [cur - 2, cur - 1, cur]
