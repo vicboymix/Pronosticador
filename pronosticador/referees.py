@@ -4,7 +4,7 @@
   jornada (normalmente el jueves o el viernes anterior).
 - Premier: lo da Highlightly alrededor de un día antes (ver highlightly.sync). La API pública de premierleague.com
   no lo trae hasta ~1 h antes, aunque se anuncie días antes en su web: queda de respaldo y corrige los cambios.
-- Serie A: lo da Highlightly el mismo día del partido (ver highlightly.sync). Il Napoli Online rechaza las lecturas
+- Serie A: lo da Highlightly uno o dos días antes del partido (ver highlightly.sync). Il Napoli Online rechaza las lecturas
   desde GitHub (403) y Sportivo24 pide a veces una comprobación de navegador: no se leen.
 - Bundesliga: no se lee. La federación alemana no permite leer sus páginas con programas y el árbitro no mejora
   las tarjetas de esa liga (fuentes_study).

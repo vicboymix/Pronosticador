@@ -1,5 +1,13 @@
 [
  {
+  "date": "2026-12-31",
+  "version": null,
+  "type": "cambio",
+  "what": "El árbitro de la Serie A se busca en Highlightly desde 48 h antes del partido (antes, desde 9 h) y se vuelve a comprobar el mismo día por si lo han cambiado.",
+  "why": "El 31-12-2026 Highlightly ya daba los 5 árbitros del 2 de enero, entre 42 y 51 h antes, y los 5 coincidían con los designados.",
+  "effect": "El método de cálculo no cambia. Las tarjetas de la Serie A tienen en cuenta al árbitro antes. Usa parte de las 100 consultas diarias gratuitas, sin tocar las reservadas para los partidos de hoy."
+ },
+ {
   "date": "2026-12-30",
   "version": null,
   "type": "cambio",
