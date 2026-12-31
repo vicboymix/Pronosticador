@@ -1,6 +1,30 @@
 [
  {
   "date": "2026-12-31",
+  "version": "1.6",
+  "type": "cambio",
+  "what": "Remates y paradas tienen su propio ajuste: pesan más los partidos recientes (la mitad cada 99 días, antes 154) y menos las diferencias entre equipos (encogimiento 30, antes 6).",
+  "why": "Usaban la memoria del modelo de goles y un encogimiento que nunca se había ajustado, y se pasaban de confiados.",
+  "effect": "Elegido con 2022-23 y 2023-24. En 7.230 partidos de 2017-18 a 2021-22, que no se habían mirado, el acierto en el conjunto de sus líneas sube 0,5 puntos en remates (intervalo del 95 %: 0,3 a 0,7) y 0,4 en paradas (0,1 a 0,6). En el backtest de la app, más/menos 24,5 remates pasa del 61,0 % al 62,6 % y más/menos 5,5 paradas, del 56,1 % al 56,5 %. La Champions sigue como estaba."
+ },
+ {
+  "date": "2026-12-31",
+  "version": "1.6",
+  "type": "cambio",
+  "what": "Las tarjetas se ajustan al partido: más si los equipos están igualados o es un derbi, y menos según avanza la temporada. Los pesos se recalculan cada lunes.",
+  "why": "El modelo solo miraba a los equipos, las faltas y el árbitro.",
+  "effect": "En 5.784 partidos de 2018-19 a 2021-22, que no se habían mirado, el acierto en el conjunto de sus líneas sube 0,5 puntos (0,2 a 0,8). En el backtest de la app, más/menos 4,5 tarjetas pasa del 60,5 % al 61,8 %; en la Bundesliga baja del 61,6 % al 60,9 % en esa línea. Las expulsiones y la Champions no cambian."
+ },
+ {
+  "date": "2026-12-31",
+  "version": null,
+  "type": "descartado",
+  "what": "El mismo ajuste en remates a puerta y córners, combinar varios modelos de goles con una puntuación Elo, y usar los partidos de Segunda de los recién ascendidos.",
+  "why": "Buscar mejoras que aún no se habían probado.",
+  "effect": "Ninguno acierta más de forma clara. Remates a puerta: +0,3 puntos (0,0 a 0,6) en las temporadas no miradas, justo por debajo de la regla fijada antes de la prueba. 1X2: 52,3 % con y sin combinar en 3.530 partidos."
+ },
+ {
+  "date": "2026-12-31",
   "version": null,
   "type": "cambio",
   "what": "El árbitro de la Serie A se busca en Highlightly desde 48 h antes del partido (antes, desde 9 h) y se vuelve a comprobar el mismo día por si lo han cambiado.",
