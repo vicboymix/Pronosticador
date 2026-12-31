@@ -43,7 +43,7 @@ jobs:
         run: |
           git config user.name "pronosticador-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/*.json data/pronosticador.sql docs/data
+          git add data/*.json data/pronosticador.sql data/archivo docs/data
           git diff --cached --quiet && exit 0
           git commit -m "Backtest y calibración $(date -u +%Y-%m-%d)"
           for i in 1 2 3 4 5; do

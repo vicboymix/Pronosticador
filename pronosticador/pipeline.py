@@ -958,7 +958,9 @@ def build_site(status: dict | None = None) -> None:
 REF_ALERT_MIN = {"SP1": 24 * 60, "E0": 30, "I1": 30}
 # football-data.co.uk publica las estadísticas 2-5 días después del partido: pasados estos días, faltan de verdad.
 STATS_LATE_DAYS = 7
-DUMP_ALERT_MB = 60
+# GitHub avisa a partir de 50 MB por archivo y no admite más de 100. Los pronósticos antiguos se archivan solos
+# (db.dump), así que llegar aquí significa que algo de eso no va bien o que hay muchas más ligas.
+SIZE_ALERT_MB = 50
 # Pasadas seguidas sin poder leer los árbitros de una liga para avisar: un fallo suelto se arregla solo en
 # la siguiente, y si falta el árbitro de un partido inminente ya avisa REF_ALERT_MIN.
 REF_FAILS_ALERT = 2
@@ -1040,10 +1042,13 @@ def alerts(con, now: dt.datetime, upd: dict) -> list[dict]:
         v = upd.get(key)
         if isinstance(v, dict) and v.get("error"):
             out.append({"level": "warn", "kind": "source", "text": f"Falló la actualización de {label}."})
-    size = config.DB_DUMP_PATH.stat().st_size / 1e6 if config.DB_DUMP_PATH.exists() else 0
-    if size > DUMP_ALERT_MB:
-        out.append({"level": "warn", "kind": "size", "text": f"La base de datos ocupa {size:.0f} MB y GitHub no admite "
-                                                             "más de 100: hay que archivar pronósticos antiguos."})
+    folder = config.DB_DUMP_PATH.parent
+    files = [config.DB_DUMP_PATH, *folder.glob(f"{db.ARCHIVE_DIRNAME}/*"), *config.SITE_DATA_DIR.glob("*.json")]
+    for f in files:
+        size = f.stat().st_size / 1e6 if f.exists() else 0
+        if size > SIZE_ALERT_MB:
+            out.append({"level": "warn", "kind": "size", "text": f"El archivo de datos {f.name} ocupa {size:.0f} MB y "
+                                                                 "GitHub no admite más de 100: hay que reducirlo."})
     return out
 
 

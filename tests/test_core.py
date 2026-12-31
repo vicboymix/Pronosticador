@@ -919,3 +919,87 @@ def test_next_rounds_enter_alone(tmp_path, monkeypatch):
             con.execute("UPDATE outcomes SET hst=6, ast=4, source=? WHERE match_key='SP1-2026-A-B'", (src,))
         (m,) = published()
         assert (m["result"]["hst"], m["provisional"], m["prediction"]["sot"]["over_8.5"]) == (6, prov, 0.6)
+
+
+def _archive_db(tmp_path):
+    """Base con 30 pronósticos antiguos, 1 reciente y 1 de un partido por jugar (con textos difíciles)."""
+    p, d = tmp_path / "a.sqlite", tmp_path / "a.sql"
+    now = dt.datetime.now(dt.timezone.utc)
+    iso = lambda days: (now + dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    with db.connect(p) as con:
+        for i, kick in enumerate([-20] * 30 + [-2, 3]):
+            con.execute("INSERT INTO predictions(match_key, created_at, kickoff_utc, model_version, referee_used, payload)"
+                        " VALUES (?,?,?,'1',?,?)", (f"k{i % 7}", iso(kick - 1), iso(kick), None if i % 2 else "Peñа O'Neil\u2028\n",
+                                                    json.dumps({"i": i, "ñ": 0.12345}, ensure_ascii=False)))
+    return p, d
+
+
+def _preds(p):
+    with db.connect(p) as con:
+        return [tuple(r) for r in con.execute("SELECT * FROM predictions ORDER BY id")]
+
+
+def test_archive_keeps_predictions_identical(tmp_path, monkeypatch):
+    p, d = _archive_db(tmp_path)
+    before = _preds(p)
+    db.dump(p, d)
+    assert not (tmp_path / "archivo").exists()          # aún no hay bastante para un archivo
+    monkeypatch.setattr(db, "ARCHIVE_MIN_BYTES", 1)
+    db.dump(p, d)
+    (f,) = (tmp_path / "archivo").iterdir()
+    raw = f.read_bytes()
+    assert d.read_text().count('INSERT INTO "predictions"') == 2
+    db.dump(p, d)                                       # repetir no crea ni cambia archivos
+    p2 = tmp_path / "b.sqlite"
+    db.restore(p2, d)
+    assert _preds(p) == _preds(p2) == before
+    text = d.read_text()
+    db.dump(p2, d)
+    assert d.read_text() == text and [x.read_bytes() for x in (tmp_path / "archivo").iterdir()] == [raw]
+    with db.connect(p2) as con:                         # siguen siendo inmutables y los números no se reutilizan
+        with pytest.raises(sqlite3.IntegrityError):
+            con.execute("DELETE FROM predictions WHERE id=1")
+        assert db.add_prediction(con, "k0", None, "1", None, {"fingerprint": {"x": 1}})
+        assert con.execute("SELECT MAX(id) FROM predictions").fetchone()[0] == 33
+    later = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    db.dump(p2, d, now=later)                           # el segundo lote va a otro archivo
+    assert len(list((tmp_path / "archivo").iterdir())) == 2 and f.read_bytes() == raw
+    p3 = tmp_path / "c.sqlite"
+    db.restore(p3, d)
+    assert _preds(p3) == _preds(p2) and len(_preds(p3)) == 33
+
+
+@pytest.mark.parametrize("damage", ["missing", "changed"])
+def test_archive_damage_stops_without_losing(tmp_path, monkeypatch, damage):
+    p, d = _archive_db(tmp_path)
+    monkeypatch.setattr(db, "ARCHIVE_MIN_BYTES", 1)
+    db.dump(p, d)
+    (f,) = (tmp_path / "archivo").iterdir()
+    f.unlink() if damage == "missing" else f.write_bytes(f.read_bytes()[:-1] + b"x")
+    text, p2 = d.read_text(), tmp_path / "b.sqlite"
+    with pytest.raises(db.ArchiveError):
+        db.restore(p2, d)
+    assert not p2.exists() and not list(tmp_path.glob("*.tmp"))     # no queda una base a medias
+    with pytest.raises(db.ArchiveError):
+        db.dump(p, d)
+    assert d.read_text() == text                                    # ni se pisa el volcado
+
+
+def test_archives_are_committed():
+    """Si un workflow guardara el volcado sin los archivos, se perderían los pronósticos archivados."""
+    from pronosticador import config
+    adds = [x for f in (config.ROOT / ".github/workflows").glob("*.yml") for x in f.read_text().splitlines()
+            if "git add" in x and "pronosticador.sql" in x]
+    assert len(adds) == 2 and all("data/archivo" in x for x in adds)
+
+
+def test_size_alert(tmp_path, monkeypatch):
+    from pronosticador import config, pipeline
+    monkeypatch.setattr(config, "DB_DUMP_PATH", tmp_path / "pronosticador.sql")
+    monkeypatch.setattr(config, "SITE_DATA_DIR", tmp_path)
+    config.DB_DUMP_PATH.write_text("x" * 2000)
+    with db.connect(tmp_path / "t.sqlite") as con:
+        size = lambda: [a["text"] for a in pipeline.alerts(con, dt.datetime.now(dt.timezone.utc), {}) if a["kind"] == "size"]
+        assert size() == []
+        monkeypatch.setattr(pipeline, "SIZE_ALERT_MB", 0.001)
+        assert len(size()) == 1 and "pronosticador.sql" in size()[0]
