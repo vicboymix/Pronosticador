@@ -1,5 +1,5 @@
 "use strict";
-const APP_VERSION = "20261230b";   // igual que ?v= en index.html y que version.json
+const APP_VERSION = "20261231a";   // igual que ?v= en index.html y que version.json
 const S = { data: {}, league: "", rep: { sel: "all", market: "", src: "live", sort: "adv", min: "" } };
 const pct = (p) => (p == null ? "–" : Math.round(p * 100) + "%");
 // 1, X y 2 en enteros que siempre suman 100: se redondea hacia abajo y los puntos que faltan van a los mayores restos
@@ -87,7 +87,7 @@ function recentTable(m) {
 
 // Cuándo publica cada fuente el árbitro designado
 const REF_WHEN = { SP1: "la RFEF lo publica el jueves o el viernes", E0: "suele salir alrededor de un día antes",
-  I1: "se conoce el mismo día del partido" };
+  I1: "suele salir uno o dos días antes" };
 
 function renderAlerts(status) {
   const el = document.getElementById("alerts");
