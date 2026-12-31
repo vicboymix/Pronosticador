@@ -956,7 +956,8 @@ def build_site(status: dict | None = None) -> None:
 # viernes. En la Premier suele llegar un día antes (Highlightly) y, si no, ~1 h antes (premierleague.com), así que
 # solo se avisa en la última pasada. En la Serie A se conoce horas antes.
 REF_ALERT_MIN = {"SP1": 24 * 60, "E0": 30, "I1": 30}
-STALE_HISTORY_DAYS = 10
+# football-data.co.uk publica las estadísticas 2-5 días después del partido: pasados estos días, faltan de verdad.
+STATS_LATE_DAYS = 7
 DUMP_ALERT_MB = 60
 # Pasadas seguidas sin poder leer los árbitros de una liga para avisar: un fallo suelto se arregla solo en
 # la siguiente, y si falta el árbitro de un partido inminente ya avisa REF_ALERT_MIN.
@@ -978,6 +979,19 @@ def fdorg_fails(upd: dict, prev: dict) -> dict[str, int]:
     """Pasadas seguidas sin respuesta de football-data.org, por competición."""
     before = prev.get("fdorg_fails") or {}
     return {lg: before.get(lg, 0) + 1 for lg in upd.get("fdorg_failed") or []}
+
+
+def late_stats(con, league: str, now: dt.datetime) -> list[str]:
+    """Fechas de los partidos jugados hace más de STATS_LATE_DAYS que siguen sin estadísticas de
+    football-data.co.uk (las provisionales de ESPN no cuentan). Se mira partido a partido y no la fecha del
+    último dato: en un parón no hay nada que publicar. Un partido con la fecha pasada y sin resultado también
+    cuenta, por si lo que falla es el calendario."""
+    rows = con.execute("SELECT m.kickoff_utc FROM matches m LEFT JOIN outcomes o USING(match_key) WHERE m.league=? "
+                       "AND m.kickoff_utc < ? AND (m.status IS NULL OR m.status NOT IN "
+                       "('AWARDED','POSTPONED','CANCELLED','SUSPENDED')) "
+                       "AND (o.source IS NOT 'football-data.co.uk' OR o.hc IS NULL) ORDER BY m.kickoff_utc",
+                       (league, _iso(now - dt.timedelta(days=STATS_LATE_DAYS)))).fetchall()
+    return [r["kickoff_utc"] for r in rows]
 
 
 def alerts(con, now: dt.datetime, upd: dict) -> list[dict]:
@@ -1015,15 +1029,13 @@ def alerts(con, now: dt.datetime, upd: dict) -> list[dict]:
         if lg == "E0" and "absences" in v and v["absences"] is None:
             out.append({"level": "warn", "kind": "source", "league": lg,
                         "text": "No se pudieron leer las bajas de la Premier: se usan las últimas conocidas."})
-        last = v.get("last_history_date")
-        try:
-            age = (now.date() - dt.date.fromisoformat(str(last)[:10])).days if last else None
-        except ValueError:
-            age = None
-        if age is not None and age > STALE_HISTORY_DAYS:
+        late = late_stats(con, lg, now)
+        if late:
+            n, day = len(late), dt.date.fromisoformat(late[0][:10])
+            what = "de un partido ya jugado" if n == 1 else f"de {n} partidos ya jugados"
             out.append({"level": "warn", "kind": "source", "league": lg,
-                        "text": f"Las estadísticas de {names_.get(lg, lg)} (córners, tarjetas, remates) llevan "
-                                f"{age} días sin actualizarse en football-data.co.uk."})
+                        "text": f"{names_.get(lg, lg)}: faltan las estadísticas (córners, tarjetas, remates) {what} "
+                                f"en football-data.co.uk{'' if n == 1 else ', el más antiguo'} del {day:%d/%m}."})
     for key, label in (("highlightly", "Highlightly"), ("CL", "la Champions")):
         v = upd.get(key)
         if isinstance(v, dict) and v.get("error"):
