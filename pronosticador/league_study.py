@@ -154,8 +154,10 @@ def run() -> None:
     if "app" in parts:
         # El backtest de la app con todas las ligas, frente al último publicado: las demás ligas no deben empeorar
         from . import pipeline
-        old = json.loads((config.DATA_DIR / "backtest_summary.json").read_text())["leagues"]
-        new = pipeline.backtest()["leagues"]
+        path = config.DATA_DIR / "backtest_summary.json"
+        old = json.loads(path.read_text())["leagues"]
+        pipeline.backtest()
+        new = json.loads(path.read_text())["leagues"]
         for k, v in new.items():
             o = old.get(k, {}).get("overall", {})
             print("APP", k, json.dumps({x: [round(o[x], 4) if x in o else None, round(y, 4)]
