@@ -20,7 +20,7 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandas as pd
 
-from . import config, espn_stats, fdcouk, fdorg, highlightly, names
+from . import config, drift, espn_stats, fdcouk, fdorg, highlightly, names
 from .evaluation import fit_calibration, match_metrics, outcome_1x2, result_dict, summarize, walk_forward
 from .forecast import load_params, prepare
 
@@ -149,6 +149,12 @@ def run() -> None:
         up = json.loads((config.SITE_DATA_DIR / "upcoming.json").read_text())
         ms = [m for m in up["matches"] if m["league"] == lg]
         print("ENSAYO partidos", len(ms), "avisos", json.loads((config.SITE_DATA_DIR / "status.json").read_text())["alerts"])
+        # Mercados que salen en cada liga, contados con la misma función que el informe
+        fake = {k: 1 for k in ("hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst", "ast", "hthg", "htag")}
+        for k in up["leagues"]:
+            ps = [Counter(x[0] for x in drift.all_picks(m["prediction"], fake)) for m in up["matches"] if m["league"] == k]
+            print("ENSAYO mercados", k, len(ps), "partidos", dict(Counter(len(c) for c in ps)),
+                  sorted(set().union(*ps)) if ps else [])
         print("ENSAYO json", json.dumps(ms[:3], ensure_ascii=False))
         return
     if "app" in parts:
@@ -162,6 +168,8 @@ def run() -> None:
             o = old.get(k, {}).get("overall", {})
             print("APP", k, json.dumps({x: [round(o[x], 4) if x in o else None, round(y, 4)]
                                         for x, y in v["overall"].items() if not x.endswith("_n") and y is not None}))
+        for k in (x for x in new if x not in old):
+            print("APP mercados", k, json.dumps(new[k]["markets"], ensure_ascii=False))
         print("APP tarjetas", config.CARDS_STAGE_PATH.read_text())
         return
     if "tarjetas" in parts:
