@@ -26,7 +26,8 @@ BACKTEST_HISTORY_PATH = DATA_DIR / "backtest_history.json"
 # past_referees: temporadas anteriores cuyo árbitro se lee de football-data.org (el CSV no lo trae)
 # beta: la web pone "beta" junto al nombre hasta ver cómo va en directo
 # referee: False si el árbitro no entra en las tarjetas (en la Bundesliga no mejora el pronóstico y la federación
-# alemana no permite leer sus designaciones con programas)
+# alemana no permite leer sus designaciones con programas; en la Ligue 1 tampoco mejora, y en Portugal aún hay
+# pocos datos para saberlo)
 LEAGUES = {
     "SP1": {"name": "LaLiga", "fdorg": "PD", "flag": "🇪🇸", "tz": "Europe/Madrid"},
     "E0": {"name": "Premier League", "fdorg": "PL", "flag": "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "tz": "Europe/London"},
@@ -34,6 +35,8 @@ LEAGUES = {
            "referee": False},
     "I1": {"name": "Serie A", "fdorg": "SA", "flag": "🇮🇹", "tz": "Europe/Rome", "past_referees": 3,
            "beta": True},
+    "F1": {"name": "Ligue 1", "fdorg": "FL1", "flag": "🇫🇷", "tz": "Europe/Paris", "referee": False, "beta": True},
+    "P1": {"name": "Liga Portugal", "fdorg": "PPL", "flag": "🇵🇹", "tz": "Europe/Lisbon", "referee": False, "beta": True},
 }
 EUROPE_COMPS = ["CL"]
 

@@ -26,6 +26,9 @@ COMPS = {
     "ger.super_cup": "Supercopa de Alemania",
     "ita.coppa_italia": "Copa de Italia",
     "ita.super_cup": "Supercopa de Italia",
+    "fra.coupe_de_france": "Copa de Francia",
+    "fra.super_cup": "Supercopa de Francia",
+    "por.taca.portugal": "Copa de Portugal",
     "uefa.europa": "Europa League",
     "uefa.europa.conf": "Conference League",
 }
