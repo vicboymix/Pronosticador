@@ -494,7 +494,7 @@ def predict() -> dict:
                 pay = lm.forecast(m["home"], m["away"], ref, calib_all.get(league), fh * th, fa * ta,
                                   date=kick.date(), stage=stage)
                 if not config.LEAGUES[league].get("referee", True):
-                    pay["confidence"]["cards_note"] = "En esta liga el árbitro no se tiene en cuenta: no mejora el pronóstico"
+                    pay["confidence"]["cards_note"] = "En esta liga el árbitro no se tiene en cuenta"
                 if abs_rows:
                     key = lambda r: -r["share"]
                     pay["absences"] = {"home": sorted(ah, key=key), "away": sorted(aa, key=key),
