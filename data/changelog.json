@@ -3,6 +3,14 @@
   "date": "2027-01-01",
   "version": null,
   "type": "cambio",
+  "what": "En «Informe» hay un resumen con el acierto de cada liga en los mercados principales: por un lado la simulación de temporadas pasadas y por otro los partidos reales.",
+  "why": "Comparar las ligas de un vistazo. Antes había que elegirlas una a una.",
+  "effect": "El método de cálculo no cambia: usa las mismas cuentas que la tabla de mercados."
+ },
+ {
+  "date": "2027-01-01",
+  "version": null,
+  "type": "cambio",
   "what": "Se añaden la Ligue 1 y la liga portuguesa, en beta, con los mismos mercados que LaLiga. Por ahora las tarjetas no tienen en cuenta al árbitro.",
   "why": "Ampliar ligas con datos comprobados. En la Ligue 1 conocer al árbitro no mejoró las tarjetas en las pruebas; en Portugal aún faltan datos para saberlo.",
   "effect": "Backtest de 2023-24 a 2026-27 sin mirar el futuro. Ligue 1 (1.044 partidos): 1X2 acertado 51,4 % (mercado 53,2 %, siempre el resultado más frecuente 44,2 %); los córners no mejoran la media de la liga. Portugal (1.059 partidos): 55,7 % (mercado 56,5 %, siempre el más frecuente 42,2 %); ambos marcan casi no mejora la media. En las demás ligas solo se mueven las tarjetas, porque comparten el ajuste por partido: Brier de más de 4,5 en LaLiga 0,2384 → 0,2379, Premier 0,2367 → 0,2360, Bundesliga 0,2309 → 0,2307 y Serie A 0,2122 → 0,2123."

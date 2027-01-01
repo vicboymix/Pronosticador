@@ -1,5 +1,5 @@
 "use strict";
-const APP_VERSION = "20270101a";   // igual que ?v= en index.html y que version.json
+const APP_VERSION = "20270101b";   // igual que ?v= en index.html y que version.json
 const S = { data: {}, league: "", rep: { sel: "all", market: "", src: "live", sort: "adv", min: "" } };
 const pct = (p) => (p == null ? "–" : Math.round(p * 100) + "%");
 // 1, X y 2 en enteros que siempre suman 100: se redondea hacia abajo y los puntos que faltan van a los mayores restos
@@ -639,6 +639,36 @@ function verdict(r) {
 const familyOf = (label) => /marcador|resultado/i.test(label) ? "Marcador exacto" : label.startsWith("Portería") ? "Portería a cero"
   : LINES.find((c) => label.endsWith(" " + c.unit))?.market || (label.endsWith(" goles") ? "Goles" : label);
 
+// Resumen de las líneas principales con una columna por liga; las mismas cuentas que "¿En qué mercados acierta más?"
+const SUMMARY = [["1X2", "Quién gana"], ["Más/menos 2,5 goles", "2,5 goles"], ["Ambos marcan", "Ambos marcan"],
+  ["Más/menos 1,5 goles en la 1ª parte", "1,5 goles 1ª parte"], ["Más/menos 9,5 córners", "9,5 córners"],
+  ["Más/menos 4,5 tarjetas", "4,5 tarjetas"], ["Más/menos 24,5 remates", "24,5 remates"],
+  ["Más/menos 8,5 remates a puerta", "8,5 a puerta"], ["Más/menos 5,5 paradas", "5,5 paradas"], ["Expulsión", "Expulsión"]];
+function summaryTables(byLeague, cell) {
+  const codes = Object.keys(byLeague), out = [];
+  for (let i = 0; i < codes.length; i += 3) {
+    const cs = codes.slice(i, i + 3);
+    const head = (c) => `<th class="n">${esc(DIVS[c] || (c === "CL" ? "Champions" : c))}<div class="sub">${Math.max(...byLeague[c].map((r) => r.n))} part.</div></th>`;
+    out.push(`<table class="stats"><tr><th></th>${cs.map(head).join("")}</tr>${SUMMARY.map(([key, label]) => `<tr><td>${label}</td>${cs.map((c) => {
+      const r = byLeague[c].find((x) => x.label === key);
+      return `<td class="n">${r ? cell(r) : "–"}</td>`;
+    }).join("")}</tr>`).join("")}</table>`);
+  }
+  return out.join("");
+}
+function summarySection(all) {
+  const bt = S.data.metrics?.backtest || {}, sim = {}, real = {};
+  for (const c of S.league ? [S.league] : Object.keys(bt.leagues || {})) if (bt.leagues?.[c]?.markets?.length) sim[c] = bt.leagues[c].markets;
+  for (const c of Object.keys(S.data.history?.leagues || {})) { const rs = marketStats(all.filter((m) => m.league === c)); if (rs.length) real[c] = rs; }
+  const simCell = (r) => { const t = hitPct(r.hits, r.n); return `${verdict(r)[0] === "good" ? `<b class="ok">★ ${t}</b>` : t}<div class="sub">${hitPct(r.base, r.n)}</div>`; };
+  const realCell = (r) => `<b>${r.hits}</b> de ${r.n}<div class="sub">${hitPct(r.hits, r.n)}</div>`;
+  return `<h3>Resumen por liga</h3>
+    ${Object.keys(sim).length ? lazyDetails("Simulación de temporadas pasadas", () => `<p class="muted">Lo que acierta el modelo de ahora en temporadas pasadas, usando en cada partido solo datos anteriores. Debajo, en pequeño, lo que se acertaría diciendo siempre lo más habitual. ★ = la ventaja es mayor de lo que explicaría la suerte.</p>${summaryTables(sim, simCell)}`)
+      : `<p class="muted">${S.league === "CL" ? "La Champions no tiene simulación de temporadas pasadas." : "La simulación de temporadas pasadas aún no está calculada."}</p>`}
+    ${Object.keys(real).length ? lazyDetails("Partidos reales", () => `<p class="muted">Pronósticos guardados antes del partido y que ya se han jugado. Con menos de ${MIN_MARKET_N} partidos por liga, estos números cambian mucho.</p>${summaryTables(real, realCell)}`)
+      : `<p class="muted">Aún no se ha jugado ningún partido con pronóstico guardado.</p>`}`;
+}
+
 function marketsSection(all) {
   const bt = S.data.metrics?.backtest || {}, codes = S.league ? [S.league] : Object.keys(bt.leagues || {});
   const min = S.rep.min, raw = codes.flatMap((c) => bt.leagues?.[c]?.markets || []);
@@ -726,7 +756,7 @@ function renderReport() {
   const el = document.getElementById("informe");
   const all = (S.data.history?.matches || []).filter((m) => !S.league || m.league === S.league);
   if (!S.data.history) { el.innerHTML = noData(); return; }
-  if (!all.length) { el.innerHTML = `<div class="empty">El informe aparecerá cuando se juegue el primer partido con pronóstico guardado.</div>`; return; }
+  if (!all.length) { el.innerHTML = `<h2>Informe de aciertos</h2>${summarySection(all)}<div class="empty">El detalle aparecerá cuando se juegue el primer partido con pronóstico guardado.</div>`; return; }
   const rounds = roundsOf(all);
   if (S.rep.sel !== "last" && S.rep.sel !== "all" && !rounds.some((r) => r.id === S.rep.sel)) S.rep.sel = "all";
   const ms = reportMatches(S.rep.sel, all);
@@ -763,7 +793,7 @@ function renderReport() {
     <b>Dif.</b> = puntos de acierto por encima (verde) o por debajo (rojo) de lo esperado. 
     Si hay prórroga, cuenta el resultado a los 90 minutos. Las paradas se calculan: remates a puerta menos goles. Córners, tarjetas, remates y goles de la 1ª parte llegan de ESPN a las pocas horas del partido como provisionales (*) y se
     sustituyen por los oficiales de football-data.co.uk cuando se publican (2-5 días); el informe se recalcula solo.${provN ? ` Ahora mismo hay ${provN} pronósticos evaluados con datos provisionales.` : ""}</p>`)}`;
-  html += roundsSection(rounds, wanted) + marketsSection(all);
+  html += summarySection(all) + roundsSection(rounds, wanted) + marketsSection(all);
   html += `<h2>Más detalle: ${esc(opts.find(([v]) => v === S.rep.sel)[1])}</h2>`;
 
   const byBin = BINS.map(([, , label], i) => [label, picks.filter((x) => binOf(x.p) === i)]).filter(([, ps]) => ps.length);
