@@ -81,6 +81,10 @@ DERBIES = {
         ("Inter", "Milan"), ("Roma", "Lazio"), ("Juventus", "Torino"), ("Juventus", "Inter"),
         ("Genoa", "Sampdoria"), ("Napoli", "Roma"), ("Juventus", "Napoli"), ("Fiorentina", "Juventus"),
         ("Atalanta", "Brescia"), ("Bologna", "Fiorentina"), ("Napoli", "Salernitana"), ("Venezia", "Verona"),
+        ("Paris SG", "Marseille"), ("Paris SG", "Paris FC"), ("Lyon", "St Etienne"), ("Lyon", "Marseille"),
+        ("Lille", "Lens"), ("Nice", "Monaco"), ("Nice", "Marseille"), ("Rennes", "Nantes"), ("Rennes", "Lorient"),
+        ("Rennes", "Brest"), ("Brest", "Lorient"), ("Benfica", "Sp Lisbon"), ("Benfica", "Porto"),
+        ("Porto", "Sp Lisbon"), ("Sp Braga", "Guimaraes"), ("Porto", "Boavista"), ("Maritimo", "Nacional"),
     ]
 }
 

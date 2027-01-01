@@ -89,6 +89,18 @@ ALIASES = {
     "salernitana": "Salernitana", "us salernitana": "Salernitana", "spezia": "Spezia", "spezia calcio": "Spezia",
     "sampdoria": "Sampdoria", "uc sampdoria": "Sampdoria", "cremonese": "Cremonese", "us cremonese": "Cremonese",
     "pisa": "Pisa", "ac pisa": "Pisa", "palermo": "Palermo", "benevento": "Benevento", "crotone": "Crotone",
+    # Ligue 1 y Portugal (nombres de football-data.org, ESPN y Highlightly)
+    "paris": "Paris FC", "racing lens": "Lens", "lens": "Lens", "stade brestois": "Brest", "brest": "Brest",
+    "strasbourg alsace": "Strasbourg", "strasbourg": "Strasbourg", "le havre ac": "Le Havre", "le havre": "Le Havre",
+    "le mans": "Le Mans", "es troyes ac": "Troyes", "troyes": "Troyes", "lorient": "Lorient", "toulouse": "Toulouse",
+    "aj auxerre": "Auxerre", "auxerre": "Auxerre", "nice": "Nice", "rennes": "Rennes", "nantes": "Nantes",
+    "saint etienne": "St Etienne", "as saint etienne": "St Etienne", "lyon": "Lyon", "marseille": "Marseille",
+    "sport lisboa e benfica": "Benfica", "nacional": "Nacional", "c d nacional": "Nacional",
+    "maritimo": "Maritimo", "cs maritimo": "Maritimo", "casa pia ac": "Casa Pia", "casa pia": "Casa Pia",
+    "academico viseu": "Academico Viseu", "academico": "Academico Viseu", "famalicao": "Famalicao",
+    "estrela da amadora": "Estrela", "estrela": "Estrela", "estoril": "Estoril", "alverca": "Alverca",
+    "vitoria": "Guimaraes", "sporting": "Sp Lisbon", "sporting clube de portugal": "Sp Lisbon",
+    "sporting clube de braga": "Sp Braga",
     # Premier
     "atletico madrid": "Ath Madrid", "real betis": "Betis", "athletic club": "Ath Bilbao", "atletico madrid": "Ath Madrid", "celta vigo": "Celta",
     "sd huesca": "Huesca", "deportivo alaves": "Alaves", "real valladolid": "Valladolid",

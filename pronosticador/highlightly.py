@@ -18,8 +18,10 @@ from . import config, fdorg, names, referees
 
 log = logging.getLogger(__name__)
 BASE = "https://soccer.highlightly.net"
-LEAGUES = {"SP1": "La Liga", "E0": "Premier League", "D1": "Bundesliga", "I1": "Serie A", "CL": "UEFA Champions League"}
-COUNTRY = {"I1": "IT"}   # hay varias "Serie A" (Brasil, Ecuador...): sin el país se mezclan
+LEAGUES = {"SP1": "La Liga", "E0": "Premier League", "D1": "Bundesliga", "I1": "Serie A", "F1": "Ligue 1",
+           "P1": "Primeira Liga", "CL": "UEFA Champions League"}
+# Hay varias "Serie A" (Brasil, Ecuador...) y "Ligue 1" (África): sin el país se mezclan
+COUNTRY = {"I1": "IT", "F1": "FR", "P1": "PT"}
 DAILY_CAP = 90           # deja margen sobre las 100 diarias
 RESERVE_PER_MATCH = 7    # veces que se puede preguntar por el árbitro de un partido el mismo día
 RESERVE_MAX = 60
@@ -301,6 +303,10 @@ def sync(con, budget: Budget | None = None) -> dict:
     # 4) Bundesliga y Serie A
     finished("D1")
     finished("I1")
+
+    # 5) Ligue 1 y Portugal, de una en una
+    finished("F1")
+    finished("P1")
     stats["requests_today"] = budget.used_today
     return stats
 

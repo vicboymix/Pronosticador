@@ -29,7 +29,7 @@ CANDIDATES = {
     "D1": {"fdorg": "BL1", "espn": "ger.1", "hl": "Bundesliga", "country": "DE"},
     "I1": {"fdorg": "SA", "espn": "ita.1", "hl": "Serie A", "country": "IT"},
     "F1": {"fdorg": "FL1", "espn": "fra.1", "hl": "Ligue 1", "country": "FR"},
-    "P1": {"fdorg": "PPL", "espn": "por.1", "hl": "Liga Portugal", "country": "PT"},
+    "P1": {"fdorg": "PPL", "espn": "por.1", "hl": "Primeira Liga", "country": "PT"},
 }
 HL_CALLS = 8     # máximo de peticiones a Highlightly del estudio
 
@@ -150,6 +150,17 @@ def run() -> None:
         ms = [m for m in up["matches"] if m["league"] == lg]
         print("ENSAYO partidos", len(ms), "avisos", json.loads((config.SITE_DATA_DIR / "status.json").read_text())["alerts"])
         print("ENSAYO json", json.dumps(ms[:3], ensure_ascii=False))
+        return
+    if "app" in parts:
+        # El backtest de la app con todas las ligas, frente al último publicado: las demás ligas no deben empeorar
+        from . import pipeline
+        old = json.loads((config.DATA_DIR / "backtest_summary.json").read_text())["leagues"]
+        new = pipeline.backtest()["leagues"]
+        for k, v in new.items():
+            o = old.get(k, {}).get("overall", {})
+            print("APP", k, json.dumps({x: [round(o[x], 4) if x in o else None, round(y, 4)]
+                                        for x, y in v["overall"].items() if not x.endswith("_n") and y is not None}))
+        print("APP tarjetas", config.CARDS_STAGE_PATH.read_text())
         return
     if "tarjetas" in parts:
         # ¿mejora las tarjetas conocer el árbitro? Con el histórico completo de la app, con y sin él
