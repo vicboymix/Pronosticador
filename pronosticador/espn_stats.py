@@ -18,7 +18,8 @@ from . import config, names
 
 log = logging.getLogger(__name__)
 BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/{what}"
-SLUGS = {"SP1": "esp.1", "E0": "eng.1", "D1": "ger.1", "I1": "ita.1"}
+SLUGS = {"SP1": "esp.1", "E0": "eng.1", "D1": "ger.1", "I1": "ita.1",
+         "F1": "fra.1", "P1": "por.1"}
 DIR = config.RAW_DIR / "espn"
 HEADERS = {"User-Agent": "Mozilla/5.0 (pronosticador personal)"}
 SOURCE = "espn"

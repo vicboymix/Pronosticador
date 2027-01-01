@@ -5,7 +5,7 @@
 3. Recalibración fuera de muestra.
 4. Fuentes de la temporada actual: calendario, árbitros, nombres de equipos, ESPN y Highlightly (pocas peticiones).
 
-Uso: python -m pronosticador liga   (LIGA=I1 por defecto)
+Uso: python -m pronosticador liga, con la liga en "parts": F1, P1, "ensayo,F1"...
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandas as pd
 
-from . import config, espn_stats, fdcouk, fdorg, highlightly, names
+from . import config, drift, espn_stats, fdcouk, fdorg, highlightly, names
 from .evaluation import fit_calibration, match_metrics, outcome_1x2, result_dict, summarize, walk_forward
 from .forecast import load_params, prepare
 
@@ -28,6 +28,8 @@ log = logging.getLogger(__name__)
 CANDIDATES = {
     "D1": {"fdorg": "BL1", "espn": "ger.1", "hl": "Bundesliga", "country": "DE"},
     "I1": {"fdorg": "SA", "espn": "ita.1", "hl": "Serie A", "country": "IT"},
+    "F1": {"fdorg": "FL1", "espn": "fra.1", "hl": "Ligue 1", "country": "FR"},
+    "P1": {"fdorg": "PPL", "espn": "por.1", "hl": "Primeira Liga", "country": "PT"},
 }
 HL_CALLS = 8     # máximo de peticiones a Highlightly del estudio
 
@@ -112,11 +114,11 @@ def sources(lg: str, known: set[str]) -> dict:
         b.used_run = highlightly.PER_RUN_CAP - HL_CALLS
         date = done[0]["utc"][:10]
         res = {}
-        for label, extra in (("con_pais", {"countryCode": meta["country"]}), ("sin_pais", {})):
-            data = highlightly._get("/matches", b, leagueName=meta["hl"], date=date, season=cur, **extra)
+        for label, extra in (("con_pais", {"leagueName": meta["hl"]}), ("sin_pais", {})):      # sin nombre: qué ligas hay
+            data = highlightly._get("/matches", b, countryCode=meta["country"], date=date, season=cur, **extra)
             items = (data or {}).get("data", [])
             res[label] = [[m["id"], m["homeTeam"]["name"], m["awayTeam"]["name"],
-                           (m.get("country") or {}).get("code"), names.match_known(m["homeTeam"]["name"], None, known)]
+                           (m.get("league") or {}).get("name"), names.match_known(m["homeTeam"]["name"], None, known)]
                           for m in items]
         det = []
         cands = [i for i in (res["con_pais"] or res["sin_pais"]) if i[4]]
@@ -133,10 +135,9 @@ def sources(lg: str, known: set[str]) -> dict:
 
 
 def run() -> None:
-    lg = os.environ.get("LIGA") or "I1"
-    if lg not in CANDIDATES:
-        raise SystemExit(f"Liga no preparada para el estudio: {lg}")
-    if os.environ.get("MEJORAS_PARTS") == "ensayo":
+    parts = os.environ.get("MEJORAS_PARTS", "").split(",")
+    lg = next((x for x in parts if x in CANDIDATES), "I1")
+    if "ensayo" in parts:
         # Ensayo de la pasada completa con la liga nueva: no guarda nada y no gasta consultas de Highlightly
         from . import pipeline
         os.environ.pop("HIGHLIGHTLY_KEY", None)
@@ -148,9 +149,30 @@ def run() -> None:
         up = json.loads((config.SITE_DATA_DIR / "upcoming.json").read_text())
         ms = [m for m in up["matches"] if m["league"] == lg]
         print("ENSAYO partidos", len(ms), "avisos", json.loads((config.SITE_DATA_DIR / "status.json").read_text())["alerts"])
+        # Mercados que salen en cada liga, contados con la misma función que el informe
+        fake = {k: 1 for k in ("hg", "ag", "hc", "ac", "hk", "ak", "hr", "ar", "hs", "as_", "hst", "ast", "hthg", "htag")}
+        for k in up["leagues"]:
+            ps = [Counter(x[0] for x in drift.all_picks(m["prediction"], fake)) for m in up["matches"] if m["league"] == k]
+            print("ENSAYO mercados", k, len(ps), "partidos", dict(Counter(len(c) for c in ps)),
+                  sorted(set().union(*ps)) if ps else [])
         print("ENSAYO json", json.dumps(ms[:3], ensure_ascii=False))
         return
-    if os.environ.get("MEJORAS_PARTS") == "tarjetas":
+    if "app" in parts:
+        # El backtest de la app con todas las ligas, frente al último publicado: las demás ligas no deben empeorar
+        from . import pipeline
+        path = config.DATA_DIR / "backtest_summary.json"
+        old = json.loads(path.read_text())["leagues"]
+        pipeline.backtest()
+        new = json.loads(path.read_text())["leagues"]
+        for k, v in new.items():
+            o = old.get(k, {}).get("overall", {})
+            print("APP", k, json.dumps({x: [round(o[x], 4) if x in o else None, round(y, 4)]
+                                        for x, y in v["overall"].items() if not x.endswith("_n") and y is not None}))
+        for k in (x for x in new if x not in old):
+            print("APP mercados", k, json.dumps(new[k]["markets"], ensure_ascii=False))
+        print("APP tarjetas", config.CARDS_STAGE_PATH.read_text())
+        return
+    if "tarjetas" in parts:
         # ¿mejora las tarjetas conocer el árbitro? Con el histórico completo de la app, con y sin él
         from . import pipeline
         h = pipeline.history(lg)

@@ -1,5 +1,5 @@
 "use strict";
-const APP_VERSION = "20261231b";   // igual que ?v= en index.html y que version.json
+const APP_VERSION = "20270101a";   // igual que ?v= en index.html y que version.json
 const S = { data: {}, league: "", rep: { sel: "all", market: "", src: "live", sort: "adv", min: "" } };
 const pct = (p) => (p == null ? "–" : Math.round(p * 100) + "%");
 // 1, X y 2 en enteros que siempre suman 100: se redondea hacia abajo y los puntos que faltan van a los mayores restos
@@ -60,6 +60,9 @@ function oddsTable(m) {
     <p class="muted">Prob. = nuestra probabilidad (mezcla del modelo y del mercado). Justa = cuota que correspondería a esa probabilidad. Sobre media = cuánto paga la mejor casa por encima de la media de casas. Valor = prob. × mejor cuota − 1; en verde si es ≥ 5 %. ${src}</p>`;
 }
 
+// Mercados que en el backtest casi no mejoran la media de la liga
+const CORNERS_WEAK = { E0: "la Premier", D1: "la Bundesliga", F1: "la Ligue 1" };
+const GOALS_WEAK = { I1: "la Serie A, el pronóstico de más/menos 2,5 goles y de ambos marcan", P1: "la liga portuguesa, el pronóstico de ambos marcan" };
 const DIVS = { SP1: "LaLiga", E0: "Premier", D1: "Bundesliga", I1: "Serie A", F1: "Ligue 1", N1: "Eredivisie",
   P1: "Liga Portugal", B1: "Bélgica", T1: "Turquía", SC0: "Escocia", G1: "Grecia" };
 const team = (t) => (S.data.strength?.teams || {})[t];
@@ -86,6 +89,8 @@ function recentTable(m) {
 }
 
 // Cuándo publica cada fuente el árbitro designado
+// Ligas en las que el árbitro no entra en las tarjetas (config.py, "referee": False)
+const NO_REF = new Set(["D1", "F1", "P1"]);
 const REF_WHEN = { SP1: "la RFEF lo publica el jueves o el viernes", E0: "suele salir alrededor de un día antes",
   I1: "suele salir uno o dos días antes" };
 
@@ -114,7 +119,7 @@ function card(m) {
   if (ctx.rest_away != null && ctx.rest_away < 60) tags.push(restTag("visitante", ctx.rest_away, ctx.last_comp_away, ctx.fatigue_away));
   if (ctx.europe_home) tags.push("Local con semana europea");
   if (ctx.europe_away) tags.push("Visitante con semana europea");
-  let ref = p.referee_name ? `Árbitro: ${esc(p.referee_name)}` : m.league === "D1" ? "Tarjetas sin tener en cuenta al árbitro" : `Árbitro pendiente${REF_WHEN[m.league] ? " (" + REF_WHEN[m.league] + ")" : ""}`;
+  let ref = p.referee_name ? `Árbitro: ${esc(p.referee_name)}` : NO_REF.has(m.league) ? "Tarjetas sin tener en cuenta al árbitro" : `Árbitro pendiente${REF_WHEN[m.league] ? " (" + REF_WHEN[m.league] + ")" : ""}`;
   if (p.referee_name && k && k.referee_avg != null) ref += ` · media ${num(k.referee_avg)} tarjetas (liga ${num(k.league_avg)})`;
   if (ab) {
     const nh = ab.home.filter((x) => x.chance < 75).length, na = ab.away.filter((x) => x.chance < 75).length;
@@ -160,13 +165,13 @@ function card(m) {
       ${recentTable(m)}
       <h3>Marcadores</h3><table>${top}</table>
       <h3>Goles</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(g, ["0.5", "1.5", "2.5", "3.5", "4.5"])}</table>
-      ${m.league === "I1" ? `<p class="muted">En la Serie A, el más/menos 2,5 goles y el ambos marcan apenas mejoran la media de la liga en el backtest: tómalos con cautela.</p>` : ""}
+      ${GOALS_WEAK[m.league] ? `<p class="muted">En ${GOALS_WEAK[m.league]} apenas mejora la media de la liga en el backtest: tómalo con cautela.</p>` : ""}
       ${fh ? `<h3>Goles en la 1ª parte${perTeam(fh)}</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(fh, ["0.5", "1.5", "2.5"])}</table>` : ""}
       ${sh ? `<h3>Remates${perTeam(sh)}</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(sh, ["18.5", "20.5", "22.5", "24.5", "26.5"])}</table>` : ""}
       ${st ? `<h3>Remates a puerta${perTeam(st)}</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(st, ["6.5", "7.5", "8.5", "9.5", "10.5"])}</table>` : ""}
       ${sv ? `<h3>Paradas provocadas al portero rival${perTeam(sv)}</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(sv, ["3.5", "4.5", "5.5", "6.5", "7.5"])}</table>` : ""}
       ${c ? `<h3>Córners (local ${num(c.mean_home)} · visitante ${num(c.mean_away)})</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(c, ["7.5", "8.5", "9.5", "10.5", "11.5"])}</table>` : ""}
-      ${c && (m.league === "E0" || m.league === "D1") ? `<p class="muted">En ${m.league === "E0" ? "la Premier" : "la Bundesliga"}, los córners del modelo apenas mejoran la media de la liga en el backtest: tómalos con cautela.</p>` : ""}
+      ${c && CORNERS_WEAK[m.league] ? `<p class="muted">En ${CORNERS_WEAK[m.league]}, los córners del modelo apenas mejoran la media de la liga en el backtest: tómalos con cautela.</p>` : ""}
       ${k ? `<h3>Tarjetas (local ${num(k.mean_home)} · visitante ${num(k.mean_away)})</h3><table><tr><th></th><th class="n">Más</th><th class="n">Menos</th></tr>${lines(k, ["2.5", "3.5", "4.5", "5.5", "6.5"])}</table>` : ""}
       ${k && k.referee_factor ? `<p class="muted">Efecto del árbitro: ×${num(k.referee_factor, 2)} sobre la media (${k.referee_matches} partidos en el histórico).</p>` : ""}
       ${k && k.referee_avg != null ? `<p class="muted">Media del árbitro: ${num(k.referee_avg)} tarjetas por partido en ${k.referee_matches} partidos (media de la liga ${num(k.league_avg)}).</p>` : ""}
