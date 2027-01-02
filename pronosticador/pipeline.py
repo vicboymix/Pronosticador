@@ -484,7 +484,8 @@ def predict() -> dict:
                     {"player": r["player"], "position": r["position"], "status": r["status"], "chance": r["chance"],
                      "news": r["news"], "share": r["share"], "news_added": r["updated_at"]})
             for m in ups:
-                ref = ref_key(m["referee"], league)
+                # si la liga no lo tiene en cuenta, saber el árbitro no debe tocar el pronóstico
+                ref = ref_key(m["referee"], league) if config.LEAGUES[league].get("referee", True) else None
                 kick = dt.datetime.fromisoformat(m["kickoff_utc"].replace("Z", "+00:00"))
                 ctx = _context(con, m, h, kick)
                 ah, aa = by_team.get(m["home"], []), by_team.get(m["away"], [])

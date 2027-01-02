@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0f172a">
 <meta name="robots" content="noindex">
 <title>Pronosticador</title>
-<link rel="stylesheet" href="style.css?v=20270101b">
+<link rel="stylesheet" href="style.css?v=20270102a">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/balon-32.png">
 <link rel="apple-touch-icon" href="icons/balon-180.png">
@@ -44,7 +44,7 @@
     <p><b>Córners y tarjetas.</b> Modelo por equipo de lo que genera y lo que concede, en casa y fuera, con dispersión
       binomial negativa. Los córners se apoyan también en los remates y las tarjetas, en las faltas. En tarjetas se añade el efecto del árbitro, encogido hacia la media para que un árbitro con pocos
       partidos no distorsione. Si el árbitro aún no está designado se usa la media de la liga y el pronóstico se
-      recalcula cuando se publica. En la Bundesliga y la Ligue 1 no se usa, porque no mejora el pronóstico, y en la liga portuguesa aún faltan datos para saberlo. En la Serie A suele salir uno o dos días antes.
+      recalcula cuando se publica. En la Bundesliga y la Ligue 1 no se usa, porque no mejora el pronóstico, y en la liga portuguesa aún faltan datos para saberlo; en estas dos últimas se muestra el nombre cuando se conoce. En la Serie A suele salir uno o dos días antes.
       Por último se ajusta al partido: suele haber más tarjetas si los equipos están igualados o es un derbi, y menos según avanza la temporada.</p>
     <p><b>Remates, remates a puerta, paradas y 1ª parte.</b> Mismo tipo de modelo por equipo. Las paradas provocadas
       son los remates a puerta de un equipo que no acaban en gol, es decir, lo que hace trabajar al portero rival.
@@ -75,11 +75,11 @@
       ascendidos empiezan con menos datos) y si el árbitro ya es conocido.</p>
     <p class="muted">Datos: <a href="https://www.football-data.co.uk/">football-data.co.uk</a> (histórico, estadísticas y
       cuotas de cierre) y <a href="https://www.football-data.org/">football-data.org</a> (calendario, resultados y
-      árbitros). Los árbitros designados se leen de la RFEF (LaLiga) y de Highlightly (Premier y Serie A), con premierleague.com de respaldo. Mientras football-data.co.uk no publica las estadísticas de un partido, córners, tarjetas, remates y
+      árbitros). Los árbitros designados se leen de la RFEF (LaLiga) y de Highlightly (Premier, Serie A, Ligue 1 y Portugal), con premierleague.com de respaldo. Mientras football-data.co.uk no publica las estadísticas de un partido, córners, tarjetas, remates y
       goles al descanso llegan de <a href="https://www.espn.com/futbol/">ESPN</a> como provisionales; solo sirven para
       evaluar antes y nunca para entrenar el modelo. Uso personal y no comercial. Esto son probabilidades estimadas, no consejos de apuesta.</p>
   </section>
 </main>
-<script src="app.js?v=20270101b"></script>
+<script src="app.js?v=20270102a"></script>
 </body>
 </html>

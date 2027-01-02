@@ -26,6 +26,7 @@ DAILY_CAP = 90           # deja margen sobre las 100 diarias
 RESERVE_PER_MATCH = 7    # veces que se puede preguntar por el árbitro de un partido el mismo día
 RESERVE_MAX = 60
 RESERVE_EARLY = 3        # lo mismo en la Premier y en los partidos de la Serie A de mañana o pasado: se pregunta menos veces
+RESERVE_SHOWN = 2        # Ligue 1 y Portugal: el árbitro solo se muestra, así que se pregunta poco y lo último
 PER_RUN_CAP = 30         # se reparte entre las 8 ejecuciones del día
 DIR = config.RAW_DIR / "highlightly"
 STATS = {
@@ -144,9 +145,10 @@ def _before(mid, kickoff: str) -> bool:
 def _ask_again(mid, kickoff: str, now: dt.datetime, lg: str = "I1") -> bool:
     """Mientras no salga el árbitro se pregunta cada 6 h hasta que faltan 9 y luego cada 2 h, para no gastar el cupo.
 
-    En la Serie A, además, siempre en la última hora; en la Premier no, porque ya lo da premierleague.com."""
+    En la Serie A, además, siempre en la última hora; en la Premier no, porque ya lo da premierleague.com. En la Ligue 1 y
+    Portugal, cada 6 h siempre."""
     at = _fetched(mid)
-    hours = 6 if kickoff > _utc(now, 9) else 2
+    hours = 6 if kickoff > _utc(now, 9) or lg in ("F1", "P1") else 2
     return not at or at[:19] < _utc(now, -hours)[:19] or (lg == "I1" and kickoff < _utc(now, 1))
 
 
@@ -207,17 +209,32 @@ def sync(con, budget: Budget | None = None) -> dict:
                         (now.strftime("%Y-%m-%dT%H:%M:%SZ"), now.strftime("%Y-%m-%dT23:59:59Z"))).fetchone()[0]
         return RESERVE_PER_MATCH * n
 
+    def reserve_early() -> int:
+        """Lo mismo para los de la Premier, los de mañana o pasado, y volver a mirar los de hoy de la Serie A."""
+        today = now.strftime("%Y-%m-%dT23:59:59Z")
+        early = con.execute("SELECT COUNT(*) FROM matches WHERE referee IS NULL AND ((league='E0' AND kickoff_utc > ? AND "
+                            "kickoff_utc < ?) OR (league='SP1' AND kickoff_utc > ? AND kickoff_utc < ?) OR "
+                            "(league='I1' AND kickoff_utc > ? AND kickoff_utc < ?))",
+                            (_utc(now), _utc(now, 36), today, _utc(now, 36), today, _utc(now, 48))).fetchone()[0]
+        recheck = con.execute("SELECT COUNT(*) FROM matches WHERE league='I1' AND referee_source='highlightly' AND "
+                              "kickoff_utc > ? AND kickoff_utc <= ?", (_utc(now), today)).fetchone()[0]
+        return RESERVE_EARLY * early + recheck
+
     # 1) Árbitro designado: LaLiga y Premier en las próximas 36 h y Serie A en las próximas 48 h. En la Serie A se
     # vuelve a mirar una vez en las últimas 9 h, por si lo han cambiado (en la Premier lo hace premierleague.com).
-    # La Premier va la última; ni ella ni los partidos lejanos de la Serie A tocan lo reservado para los de hoy.
+    # Después va la Premier; ni ella ni los partidos lejanos de la Serie A tocan lo reservado para los de hoy.
+    # Ligue 1 y Portugal, en las últimas 12 h y al final: solo usan lo que sobra de todo lo anterior.
     soon = con.execute("SELECT * FROM matches WHERE (referee IS NULL OR (league='I1' AND referee_source='highlightly' "
                        "AND kickoff_utc < ?)) AND kickoff_utc > ? AND kickoff_utc < "
-                       "CASE WHEN league IN ('SP1','E0') THEN ? WHEN league='I1' THEN ? END ORDER BY league DESC, kickoff_utc",
-                       (_utc(now, 9), _utc(now), _utc(now, 36), _utc(now, 48))).fetchall()
+                       "CASE WHEN league IN ('SP1','E0') THEN ? WHEN league='I1' THEN ? WHEN league IN ('F1','P1') THEN ? END "
+                       "ORDER BY CASE league WHEN 'SP1' THEN 0 WHEN 'I1' THEN 1 WHEN 'E0' THEN 2 ELSE 3 END, kickoff_utc",
+                       (_utc(now, 9), _utc(now), _utc(now, 36), _utc(now, 48), _utc(now, 12))).fetchall()
     for m in soon:
         lg, known = m["league"], known_for(m["league"])
         if lg == "E0" or (lg == "I1" and m["kickoff_utc"] > _utc(now, 9)):
             budget.reserve = min(RESERVE_MAX, reserve_today())
+        elif lg in ("F1", "P1"):
+            budget.reserve = min(RESERVE_MAX, reserve_today() + reserve_early())
         if not budget.ok():
             break
         it = find(lg, m["kickoff_utc"][:10], m["home"], m["away"], known)
@@ -229,11 +246,11 @@ def sync(con, budget: Budget | None = None) -> dict:
             log.info("Highlightly: %s - %s (%s) no aparece en su lista", m["home"], m["away"], m["kickoff_utc"])
             stats["referee_not_listed"] += 1
             continue
-        if not m["referee"] and lg in ("I1", "E0") and not _ask_again(it["id"], m["kickoff_utc"], now, lg):
+        if not m["referee"] and lg != "SP1" and not _ask_again(it["id"], m["kickoff_utc"], now, lg):
             continue
         d = match_detail(it["id"], budget, refresh=True)
         ref = referee_name(d.get("referee")) if d else None
-        if ref and lg == "I1":
+        if ref and lg in ("I1", "F1", "P1"):
             ref = referees.italian_referee(d["referee"], _known_referees(con, lg, now))
         if ref and lg == "E0":
             ref = referees.english_referee(d["referee"], _known_referees(con, lg, now))
@@ -251,15 +268,9 @@ def sync(con, budget: Budget | None = None) -> dict:
             stats["referees"] += 1
 
     # Lo que sigue es historial y puede esperar: se deja cupo para los partidos próximos que aún no tienen árbitro
-    today = now.strftime("%Y-%m-%dT23:59:59Z")
-    early = con.execute("SELECT COUNT(*) FROM matches WHERE referee IS NULL AND ((league='E0' AND kickoff_utc > ? AND "
-                        "kickoff_utc < ?) OR (league='SP1' AND kickoff_utc > ? AND kickoff_utc < ?) OR "
-                        "(league='I1' AND kickoff_utc > ? AND kickoff_utc < ?))",
-                        (_utc(now), _utc(now, 36), today, _utc(now, 36), today, _utc(now, 48))).fetchone()[0]
-    # y una consulta por partido de hoy de la Serie A que ya tiene árbitro, para volver a mirarlo
-    recheck = con.execute("SELECT COUNT(*) FROM matches WHERE league='I1' AND referee_source='highlightly' AND "
-                          "kickoff_utc > ? AND kickoff_utc <= ?", (_utc(now), today)).fetchone()[0]
-    budget.reserve = min(RESERVE_MAX, reserve_today() + RESERVE_EARLY * early + recheck)
+    shown = con.execute("SELECT COUNT(*) FROM matches WHERE league IN ('F1','P1') AND referee IS NULL AND kickoff_utc > ? "
+                        "AND kickoff_utc <= ?", (_utc(now), now.strftime("%Y-%m-%dT23:59:59Z"))).fetchone()[0]
+    budget.reserve = min(RESERVE_MAX, reserve_today() + reserve_early() + RESERVE_SHOWN * shown)
 
     def finished(lg):
         """Partidos terminados sin detalle, de más reciente a más antiguo."""

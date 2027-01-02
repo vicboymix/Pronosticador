@@ -3,6 +3,14 @@
   "date": "2027-01-02",
   "version": null,
   "type": "cambio",
+  "what": "En la Ligue 1 y la liga portuguesa se muestra el árbitro desde unas 12 h antes del partido. No cambia el pronóstico de tarjetas.",
+  "why": "Highlightly lo da antes del partido: el 2-1-2027 ya lo tenía unas 12 h antes en los dos partidos consultados, uno de cada liga. En la Ligue 1 conocerlo no mejoró las tarjetas y en Portugal aún faltan datos para saberlo.",
+  "effect": "El método de cálculo no cambia. Solo usa las consultas que sobran: simulando el día más cargado que queda (31 de enero, 40 partidos), la Serie A y la Premier tienen los mismos árbitros con y sin este cambio."
+ },
+ {
+  "date": "2027-01-02",
+  "version": null,
+  "type": "cambio",
   "what": "El relleno del historial deja consultas de Highlightly guardadas para volver a mirar los árbitros de la Serie A el mismo día y para los de LaLiga del día siguiente.",
   "why": "Al rellenar el historial de la Ligue 1 y Portugal, el 2 de enero se gastaron las 90 consultas del día antes de las 8 de la mañana y dos partidos se quedaron sin esa comprobación.",
   "effect": "El método de cálculo no cambia. El historial puede tardar algo más en completarse."
