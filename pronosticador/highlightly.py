@@ -251,10 +251,15 @@ def sync(con, budget: Budget | None = None) -> dict:
             stats["referees"] += 1
 
     # Lo que sigue es historial y puede esperar: se deja cupo para los partidos próximos que aún no tienen árbitro
+    today = now.strftime("%Y-%m-%dT23:59:59Z")
     early = con.execute("SELECT COUNT(*) FROM matches WHERE referee IS NULL AND ((league='E0' AND kickoff_utc > ? AND "
-                        "kickoff_utc < ?) OR (league='I1' AND kickoff_utc > ? AND kickoff_utc < ?))",
-                        (_utc(now), _utc(now, 36), now.strftime("%Y-%m-%dT23:59:59Z"), _utc(now, 48))).fetchone()[0]
-    budget.reserve = min(RESERVE_MAX, reserve_today() + RESERVE_EARLY * early)
+                        "kickoff_utc < ?) OR (league='SP1' AND kickoff_utc > ? AND kickoff_utc < ?) OR "
+                        "(league='I1' AND kickoff_utc > ? AND kickoff_utc < ?))",
+                        (_utc(now), _utc(now, 36), today, _utc(now, 36), today, _utc(now, 48))).fetchone()[0]
+    # y una consulta por partido de hoy de la Serie A que ya tiene árbitro, para volver a mirarlo
+    recheck = con.execute("SELECT COUNT(*) FROM matches WHERE league='I1' AND referee_source='highlightly' AND "
+                          "kickoff_utc > ? AND kickoff_utc <= ?", (_utc(now), today)).fetchone()[0]
+    budget.reserve = min(RESERVE_MAX, reserve_today() + RESERVE_EARLY * early + recheck)
 
     def finished(lg):
         """Partidos terminados sin detalle, de más reciente a más antiguo."""

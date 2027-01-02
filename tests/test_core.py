@@ -703,6 +703,27 @@ def test_serie_a_referee_two_days_before_and_rechecked(tmp_path, monkeypatch):
         assert read() == "Fabio Maresca"
 
 
+def test_history_leaves_quota_for_recheck_and_tomorrow(tmp_path, monkeypatch):
+    from pronosticador import highlightly as hl
+    monkeypatch.setattr(hl, "DIR", tmp_path / "hl")
+    monkeypatch.setattr(hl, "key", lambda: "k")
+    monkeypatch.setattr(hl, "_get", lambda *a, **k: None)
+
+    class Dawn(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2027, 1, 2, 5, 0, tzinfo=tz)
+    monkeypatch.setattr(hl.dt, "datetime", Dawn)
+    with db.connect(tmp_path / "t.db") as con:
+        for k, lg, h, when, r, src in (("a", "I1", "Monza", "2027-01-02T19:45:00Z", "Marco Guida", "highlightly"),
+                                       ("b", "SP1", "Celta", "2027-01-03T13:00:00Z", None, None)):
+            con.execute("INSERT INTO matches (match_key, league, season, home, away, kickoff_utc, status, referee, "
+                        "referee_source) VALUES (?,?,2026,?,'X',?,'TIMED',?,?)", (k, lg, h, when, r, src))
+        b = hl.Budget()
+        hl.sync(con, b)
+        assert b.reserve == 1 + hl.RESERVE_EARLY
+
+
 def test_english_referee_names():
     from pronosticador.referees import english_referee as f, same_english
     known = ["Chris Kavanagh", "Tony Harrington", "Lewis Smith", "Joshua Smith", "Andy Madley", "Adrian Gillett"]
