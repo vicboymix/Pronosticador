@@ -1129,3 +1129,32 @@ def _fresh(hl):
     b = hl.Budget()
     b.used_today = 0
     return b
+
+
+@pytest.mark.parametrize("league,used", [("F1", False), ("P1", False), ("D1", False), ("I1", True)])
+def test_shown_referee_does_not_reach_the_forecast(tmp_path, monkeypatch, league, used):
+    from pronosticador import config, pipeline
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "t.sqlite")
+    monkeypatch.setattr(config, "LEAGUES", {league: config.LEAGUES[league]})
+    monkeypatch.setattr(pipeline, "history", lambda *a, **k: None)
+    monkeypatch.setattr(pipeline, "_context", lambda *a: {})
+    seen = []
+
+    class Done(Exception):
+        pass
+
+    class Models:
+        def __init__(self, *a):
+            pass
+
+        def forecast(self, home, away, ref, *a, **k):
+            seen.append(ref)
+            raise Done
+    monkeypatch.setattr(pipeline, "LeagueModels", Models)
+    soon = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    with db.connect() as con:
+        con.execute("INSERT INTO matches (match_key, league, season, home, away, kickoff_utc, status, referee) "
+                    "VALUES ('m',?,2026,'A','B',?,'TIMED','Mario Rossi')", (league, soon))
+    with pytest.raises(Done):
+        pipeline.predict()
+    assert (seen[0] is not None) == used
