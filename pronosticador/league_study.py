@@ -172,6 +172,23 @@ def run() -> None:
             print("APP mercados", k, json.dumps(new[k]["markets"], ensure_ascii=False))
         print("APP tarjetas", config.CARDS_STAGE_PATH.read_text())
         return
+    if "previo" in parts:
+        # ¿Da Highlightly el árbitro antes del partido? Dos peticiones por liga: la lista de hoy y su último partido
+        today = dt.date.today().isoformat()
+        b = highlightly.Budget()
+        print("PREVIO gastadas hoy", b.used_today)
+        b.used_today = 0        # se cuentan aparte: aquí no se guarda nada
+        for k in ("F1", "P1"):
+            data = highlightly._get("/matches", b, leagueName=CANDIDATES[k]["hl"], countryCode=CANDIDATES[k]["country"],
+                                    date=today, season=config.season_start_year(dt.date.today()))
+            items = sorted((data or {}).get("data", []), key=lambda m: m.get("date") or "")
+            if items:
+                d = highlightly._get(f"/matches/{items[-1]['id']}", b)
+                d = (d[0] if isinstance(d, list) and d else d) or {}
+                print("PREVIO", k, len(items), d.get("date"), (d.get("homeTeam") or {}).get("name"), d.get("referee"))
+            else:
+                print("PREVIO", k, "sin partidos")
+        return
     if "tarjetas" in parts:
         # ¿mejora las tarjetas conocer el árbitro? Con el histórico completo de la app, con y sin él
         from . import pipeline

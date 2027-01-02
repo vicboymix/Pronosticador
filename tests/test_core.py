@@ -1081,3 +1081,80 @@ def test_backtest_cards_do_not_see_the_future(monkeypatch):
     recs = {"SP1": [(NS(season=s, hk=s, ak=0), {"cards": {"s": s}}) for s in (2022, 2023, 2024)]}
     assert pipeline.adjust_cards(recs, [2023, 2024]) == {"max": 2024.0}
     assert seen == {2022: None, 2023: 2022.0, 2024: 2023.0}
+
+
+def test_french_and_portuguese_referees_only_use_what_is_left(tmp_path, monkeypatch):
+    from pronosticador import fdorg, highlightly as hl
+    monkeypatch.setattr(hl, "DIR", tmp_path / "hl")
+    monkeypatch.setattr(hl, "key", lambda: "k")
+    monkeypatch.setattr(fdorg, "past_referees", lambda *a: [])
+    teams = {"Ligue 1": ("Lens", "Lille"), "Serie A": ("Roma", "Lazio"), "Primeira Liga": ("Porto", "Benfica")}
+    asked = []
+
+    def get(path, b, **p):
+        if not b.ok():
+            return None
+        b.spend()
+        asked.append(path)
+        if path == "/matches":
+            h, a = teams[p["leagueName"]]
+            return {"data": [{"id": h, "homeTeam": {"name": h}, "awayTeam": {"name": a}}]}
+        ref = None if path.endswith("Roma") else "Goncalves, Joao"
+        return [{"id": 1, "homeTeam": {"id": 1, "name": "x"}, "awayTeam": {"id": 2, "name": "y"}, "referee": {"name": ref}}]
+    monkeypatch.setattr(hl, "_get", get)
+
+    class Morning(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2027, 1, 31, 9, 0, tzinfo=tz)
+    monkeypatch.setattr(hl.dt, "datetime", Morning)
+    with db.connect(tmp_path / "t.db") as con:
+        for lg, (h, a), k in (("F1", teams["Ligue 1"], "2027-01-31T19:45:00Z"), ("I1", teams["Serie A"], "2027-01-31T17:00:00Z"),
+                              ("P1", teams["Primeira Liga"], "2027-02-01T20:00:00Z")):
+            con.execute("INSERT INTO matches (match_key, league, season, home, away, kickoff_utc, status) "
+                        "VALUES (?,?,2026,?,?,?,'TIMED')", (lg, lg, h, a, k))
+        con.execute("INSERT INTO matches (match_key, league, season, home, away, referee, referee_source, status) "
+                    "VALUES ('v','F1',2026,'Nice','Brest','João Gonçalves','football-data.org','FINISHED')")
+        read = lambda: dict(con.execute("SELECT match_key, referee FROM matches WHERE match_key<>'v'").fetchall())
+        b = hl.Budget()
+        b.used_today = hl.DAILY_CAP - hl.RESERVE_PER_MATCH      # lo justo para el de la Serie A, que aún no ha salido
+        hl.sync(con, b)
+        assert "/matches/Roma" in asked and "/matches/Lens" not in asked
+        asked.clear()
+        hl.sync(con, _fresh(hl))
+        assert read() == {"F1": "João Gonçalves", "I1": None, "P1": None}   # Portugal es mañana: aún no se pregunta
+
+
+def _fresh(hl):
+    b = hl.Budget()
+    b.used_today = 0
+    return b
+
+
+@pytest.mark.parametrize("league,used", [("F1", False), ("P1", False), ("D1", False), ("I1", True)])
+def test_shown_referee_does_not_reach_the_forecast(tmp_path, monkeypatch, league, used):
+    from pronosticador import config, pipeline
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "t.sqlite")
+    monkeypatch.setattr(config, "LEAGUES", {league: config.LEAGUES[league]})
+    monkeypatch.setattr(pipeline, "history", lambda *a, **k: None)
+    monkeypatch.setattr(pipeline, "_context", lambda *a: {})
+    seen = []
+
+    class Done(Exception):
+        pass
+
+    class Models:
+        def __init__(self, *a):
+            pass
+
+        def forecast(self, home, away, ref, *a, **k):
+            seen.append(ref)
+            raise Done
+    monkeypatch.setattr(pipeline, "LeagueModels", Models)
+    soon = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    with db.connect() as con:
+        con.execute("INSERT INTO matches (match_key, league, season, home, away, kickoff_utc, status, referee) "
+                    "VALUES ('m',?,2026,'A','B',?,'TIMED','Mario Rossi')", (league, soon))
+    with pytest.raises(Done):
+        pipeline.predict()
+    assert (seen[0] is not None) == used

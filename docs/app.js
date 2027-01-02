@@ -1,5 +1,5 @@
 "use strict";
-const APP_VERSION = "20270101b";   // igual que ?v= en index.html y que version.json
+const APP_VERSION = "20270102a";   // igual que ?v= en index.html y que version.json
 const S = { data: {}, league: "", rep: { sel: "all", market: "", src: "live", sort: "adv", min: "" } };
 const pct = (p) => (p == null ? "–" : Math.round(p * 100) + "%");
 // 1, X y 2 en enteros que siempre suman 100: se redondea hacia abajo y los puntos que faltan van a los mayores restos
@@ -89,7 +89,7 @@ function recentTable(m) {
 }
 
 // Cuándo publica cada fuente el árbitro designado
-// Ligas en las que el árbitro no entra en las tarjetas (config.py, "referee": False)
+// Ligas en las que el árbitro no entra en las tarjetas (config.py, "referee": False); si se sabe, solo se muestra
 const NO_REF = new Set(["D1", "F1", "P1"]);
 const REF_WHEN = { SP1: "la RFEF lo publica el jueves o el viernes", E0: "suele salir alrededor de un día antes",
   I1: "suele salir uno o dos días antes" };
@@ -119,7 +119,7 @@ function card(m) {
   if (ctx.rest_away != null && ctx.rest_away < 60) tags.push(restTag("visitante", ctx.rest_away, ctx.last_comp_away, ctx.fatigue_away));
   if (ctx.europe_home) tags.push("Local con semana europea");
   if (ctx.europe_away) tags.push("Visitante con semana europea");
-  let ref = p.referee_name ? `Árbitro: ${esc(p.referee_name)}` : NO_REF.has(m.league) ? "Tarjetas sin tener en cuenta al árbitro" : `Árbitro pendiente${REF_WHEN[m.league] ? " (" + REF_WHEN[m.league] + ")" : ""}`;
+  let ref = NO_REF.has(m.league) ? (m.referee ? `Árbitro: ${esc(m.referee)} · no cambia las tarjetas` : "Tarjetas sin tener en cuenta al árbitro") : p.referee_name ? `Árbitro: ${esc(p.referee_name)}` : `Árbitro pendiente${REF_WHEN[m.league] ? " (" + REF_WHEN[m.league] + ")" : ""}`;
   if (p.referee_name && k && k.referee_avg != null) ref += ` · media ${num(k.referee_avg)} tarjetas (liga ${num(k.league_avg)})`;
   if (ab) {
     const nh = ab.home.filter((x) => x.chance < 75).length, na = ab.away.filter((x) => x.chance < 75).length;
